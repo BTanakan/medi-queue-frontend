@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { thaiRoleName, userRoleId } from "@/src/lib/roles";
+import { canAccessManagement, platformRoleId, thaiRoleName, userRoleId } from "@/src/lib/roles";
 import "./member.css";
 
 const upcoming = [
@@ -46,7 +46,7 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-type Access = "loading" | "error" | { clinics: boolean; doctors: boolean };
+type Access = "loading" | "error" | { clinics: boolean; doctors: boolean; users: boolean };
 
 async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?: string }> {
   const response = await fetch("/api/me", { cache: "no-store", signal });
@@ -55,6 +55,7 @@ async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?
   if (data?.authenticated !== true) return { access: "error" };
   const role = thaiRoleName(userRoleId(data.user));
   const access = {
+    users: canAccessManagement(platformRoleId(data.user)),
     clinics: data.canManageClinics === true,
     doctors: data.canManageDoctors === true,
   };
@@ -125,15 +126,18 @@ export default function MemberHome({
           </p>
         </div>
         <div className="memberGrid">
-          <button
-            className="module live"
-            onClick={() => dialog.current?.showModal()}
-            aria-haspopup="dialog"
-          >
+          <Link className="module live" href="/profile">
             <Icon path="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 6 0 0 1 16 0v2z" />
             <strong>Profile</strong>
-            <span>ดูข้อมูลส่วนตัวและสิทธิ์การใช้งาน</span>
-          </button>
+            <span>ดูและแก้ไขข้อมูลส่วนตัว</span>
+          </Link>
+          {permissions?.users && (
+            <Link className="module live" href="/users">
+              <Icon path="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a7 5 0 0 1 14 0v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 6" />
+              <strong>User Management</strong>
+              <span>จัดการผู้ใช้และบทบาทในคลินิก</span>
+            </Link>
+          )}
           {permissions?.clinics ? (
             <Link className="module live" href="/clinics">
               {clinic}
@@ -198,6 +202,7 @@ export default function MemberHome({
           <dd>{role ?? (permissions ? "ไม่ระบุบทบาท" : accessStatus)}</dd>
         </dl>
         <form method="dialog">
+          <Link href="/profile">แก้ไขโปรไฟล์</Link>
           <a href="/auth/login?prompt=login">เปลี่ยนบัญชี ↗</a>
           <button>ปิด</button>
         </form>

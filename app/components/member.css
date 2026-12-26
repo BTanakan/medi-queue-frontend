@@ -200,6 +200,8 @@
 }
 .member form {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   margin-top: 24px;
@@ -208,6 +210,19 @@
   font-weight: bold;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+@media (min-width: 761px) {
+  .memberGrid:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .memberGrid:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .memberGrid:has(> :nth-child(4)) .module strong {
+    font-size: 22px;
+  }
 }
 @media (max-width: 1100px) {
   .memberGrid .module {
