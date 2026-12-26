@@ -192,8 +192,15 @@
   padding: 4px 0 12px;
 }
 .member form {
-  text-align: right;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 24px;
+}
+.member form a {
+  font-weight: bold;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 @media (max-width: 1100px) {
   .member .upcoming {

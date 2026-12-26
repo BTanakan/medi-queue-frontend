@@ -187,6 +187,7 @@ export default function MemberHome({
           <dd>{role}</dd>
         </dl>
         <form method="dialog">
+          <a href="/auth/login?prompt=login">เปลี่ยนบัญชี ↗</a>
           <button>ปิด</button>
         </form>
       </dialog>
