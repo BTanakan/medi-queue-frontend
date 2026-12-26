@@ -1,6 +1,6 @@
 "use client";
 
-import { useUser } from "@auth0/nextjs-auth0/client";
+import { Auth0Provider, useUser } from "@auth0/nextjs-auth0/client";
 
 function getInitials(name?: string | null, email?: string | null): string {
   if (name) {
@@ -14,6 +14,14 @@ function getInitials(name?: string | null, email?: string | null): string {
 }
 
 export default function Profile() {
+  return (
+    <Auth0Provider>
+      <ProfileContent />
+    </Auth0Provider>
+  );
+}
+
+function ProfileContent() {
   const { user, isLoading } = useUser();
 
   if (isLoading) return <p className="text-xs text-gray-500">Loading...</p>;
