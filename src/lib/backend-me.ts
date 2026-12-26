@@ -9,8 +9,11 @@ export async function backendRequest(
   method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
   payload?: unknown,
 ) {
+  const baseUrl = process.env.BACKEND_API_URL?.trim().replace(/\/+$/, "");
+  if (!baseUrl) throw new Error("BACKEND_API_URL is required");
+
   const { token } = await auth0.getAccessToken();
-  return fetch(`http://localhost:8080/api/v1${path}`, {
+  return fetch(`${baseUrl}${path}`, {
     method,
     body: JSON.stringify(payload),
     redirect: "error",
