@@ -39,10 +39,17 @@
   box-shadow: inset 0 -9px var(--lime);
 }
 .member nav button {
+  display: flex;
+  gap: 0.3em;
   max-width: 38%;
   white-space: nowrap;
+}
+.member nav button span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.member nav button span + span {
+  flex-shrink: 0;
 }
 .member nav button:hover {
   text-decoration: underline;
@@ -88,7 +95,7 @@
 .memberGrid,
 .upcoming {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
 }
 .member .module {
@@ -146,7 +153,7 @@
   font-weight: 700;
 }
 .member .upcoming {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .member article.module {
@@ -193,6 +200,8 @@
 }
 .member form {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   margin-top: 24px;
@@ -202,7 +211,26 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+@media (min-width: 761px) {
+  .memberGrid:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .memberGrid:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .memberGrid:has(> :nth-child(4)) .module strong {
+    font-size: 22px;
+  }
+}
 @media (max-width: 1100px) {
+  .memberGrid .module {
+    padding: 18px;
+  }
+  .memberGrid .module strong {
+    font-size: 21px;
+  }
   .member .upcoming {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -215,10 +243,16 @@
     grid-template-columns: 1fr;
   }
   .member nav button {
-    display: none;
+    order: 1;
+    max-width: 100%;
+    width: 100%;
+    justify-content: flex-end;
+    font-size: 14px;
   }
   .member nav {
-    height: 64px;
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 10px;
     gap: 8px;
   }
   .memberLogo {

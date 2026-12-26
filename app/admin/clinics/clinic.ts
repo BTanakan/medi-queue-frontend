@@ -145,16 +145,8 @@ export function fromTenant(
   };
 }
 
-export function validateClinic(draft: Clinic, clinics: Summary[]) {
+export function validateClinic(draft: Clinic) {
   if (!draft.name.trim()) return "กรุณาระบุชื่อคลินิก";
-  if (
-    clinics.some(
-      (c) =>
-        c.id !== draft.id &&
-        c.name.toLowerCase() === draft.name.trim().toLowerCase(),
-    )
-  )
-    return "มีชื่อคลินิกนี้แล้ว กรุณาใช้ชื่ออื่น";
   const index = draft.hours.findIndex(
     (h) => h.open && (!h.start || !h.end || h.start >= h.end),
   );

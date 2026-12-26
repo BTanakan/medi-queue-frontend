@@ -1,7 +1,6 @@
 import { auth0 } from "@/src/lib/auth0";
 import { backendMe } from "@/src/lib/backend-me";
-import { listClinics } from "@/src/lib/clinic-memberships";
-import { isSuperAdmin } from "@/src/lib/roles";
+import { canAccessManagement, userRoleId } from "@/src/lib/roles";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -15,14 +14,9 @@ export async function GET() {
     const response = await backendMe();
     const data = await response.json();
 
-    if (
-      response.ok &&
-      data?.authenticated &&
-      !isSuperAdmin(data.user?.role_id)
-    ) {
-      const memberships = await listClinics().catch(() => null);
-      data.canManageClinics =
-        memberships === null ? null : memberships.length > 0;
+    if (response.ok && data?.authenticated === true) {
+      data.canManageClinics = canAccessManagement(userRoleId(data.user));
+      data.canManageDoctors = canAccessManagement(data.user?.role_id);
     }
 
     return NextResponse.json(data, {
