@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
+import { createClinic, getClinic, updateClinic, deleteClinic } from "./actions";
 import Link from "next/link";
 import {
+  clinicPatch,
   days,
   newClinic,
-  readClinics,
+  type Summary,
   validateClinic,
   type Clinic,
 } from "./clinic";
@@ -40,20 +42,15 @@ function Icon({ name }: { name: keyof typeof icons }) {
   );
 }
 
-const subscribe = () => () => {};
-
 export default function ClinicManager({
-  account,
+  initial,
+  superAdmin,
   name,
 }: {
-  account: string;
+  initial: Summary[] | null;
   name: string;
+  superAdmin: boolean;
 }) {
-  const hydrated = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
   return (
     <div className="mq" lang="th">
       <header>
@@ -72,36 +69,35 @@ export default function ClinicManager({
             <b>{name.slice(0, 1).toUpperCase()}</b>
             <div>
               <strong>{name}</strong>
-              <small>Super Admin</small>
+              <small>{superAdmin ? "Super Admin" : "Clinic Admin"}</small>
             </div>
           </div>
         </div>
       </header>
-      {hydrated && (
-        <Workspace
-          key={account}
-          storageKey={`mediqueue:clinics:v1:${account}`}
-        />
-      )}
+      <Workspace initial={initial} superAdmin={superAdmin} />
     </div>
   );
 }
 
-function Workspace({ storageKey }: { storageKey: string }) {
-  const [initial] = useState(() => {
-    try {
-      return readClinics(storageKey);
-    } catch {
-      return null;
-    }
-  });
+function Workspace({
+  initial,
+  superAdmin,
+}: {
+  initial: Summary[] | null;
+  superAdmin: boolean;
+}) {
   const [clinics, setClinics] = useState(initial ?? []);
-  const [draft, setDraft] = useState<Clinic>(() => clinics[0] ?? newClinic());
+  const [draft, setDraft] = useState<Clinic>(newClinic);
+  const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
-  const original = clinics.find((c) => c.id === draft.id) ?? newClinic();
-  const dirty = JSON.stringify(original) !== JSON.stringify(draft);
+  const [notice, setNotice] = useState("");
+  const [original, setOriginal] = useState<Clinic>(newClinic);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const existing = draft.id !== 0;
+  const dirty = existing
+    ? Object.keys(clinicPatch(original, draft)).length > 0
+    : JSON.stringify(original) !== JSON.stringify(draft);
   const visible = clinics.filter((c) =>
     c.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -109,53 +105,85 @@ function Workspace({ storageKey }: { storageKey: string }) {
 
   function change(fields: Partial<Clinic>) {
     setDraft({ ...draft, ...fields });
-    setSaved(false);
+    setNotice("");
     setError("");
   }
 
-  function select(clinic: Clinic) {
+  function load(clinic: Clinic, message = "") {
+    setDraft(clinic);
+    setOriginal(clinic);
+    setNotice(message);
+    setError("");
+  }
+
+  function remove() {
+    if (!superAdmin || pending || !existing) return;
+    dialog.current?.close();
+    startTransition(async () => {
+      try {
+        const result = await deleteClinic(original.id);
+        if (!("deleted" in result))
+          return setError(result.error ?? "ลบคลินิกไม่สำเร็จ");
+        setClinics((current) => current.filter((c) => c.id !== original.id));
+        setQuery("");
+        load(newClinic(), `ลบคลินิก “${original.name}” แล้ว`);
+      } catch {
+        setError("ยังยืนยันผลการลบไม่ได้ กรุณารีเฟรชรายการ");
+      }
+    });
+  }
+
+  function select(id = 0) {
     if (
-      dirty &&
-      !window.confirm("ต้องการละทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?")
+      pending ||
+      (dirty &&
+        !window.confirm("ต้องการละทิ้งข้อมูลที่ยังไม่ได้บันทึกหรือไม่?"))
     )
       return;
-    change(clinic);
-    document.getElementById("clinic-name")?.focus();
+    if (!id) {
+      load(newClinic());
+      requestAnimationFrame(() =>
+        document.getElementById("clinic-name")?.focus(),
+      );
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const result = await getClinic(id);
+        if (result.clinic) load(result.clinic);
+        else setError(result.error ?? "โหลดข้อมูลคลินิกไม่สำเร็จ");
+      } catch {
+        setError("โหลดข้อมูลคลินิกไม่สำเร็จ");
+      }
+    });
   }
 
   function save(event: FormEvent) {
     event.preventDefault();
+    if (pending || (existing ? !dirty : !superAdmin)) return;
     const message = validateClinic(draft, clinics);
     if (message) return setError(message);
-    const clinic = {
-      ...draft,
-      name: draft.name.trim(),
-      id: draft.id || crypto.randomUUID(),
-    };
-    const next = draft.id
-      ? clinics.map((c) => (c.id === draft.id ? clinic : c))
-      : [clinic, ...clinics];
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      return setError(
-        "บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่และสิทธิ์จัดเก็บข้อมูลของเบราว์เซอร์",
-      );
-    }
-    setClinics(next);
-    setDraft(clinic);
-    setQuery("");
     setError("");
-    setSaved(true);
+    startTransition(async () => {
+      try {
+        const result = existing
+          ? await updateClinic(original, draft)
+          : await createClinic(draft);
+        const clinic = result.clinic;
+        if (!clinic) return setError(result.error ?? "บันทึกไม่สำเร็จ");
+        const summary = { id: clinic.id, name: clinic.name };
+        setClinics((current) =>
+          existing
+            ? current.map((c) => (c.id === clinic.id ? summary : c))
+            : [summary, ...current],
+        );
+        load(clinic, existing ? "บันทึกการแก้ไขแล้ว" : "สมัครคลินิกสำเร็จ");
+        setQuery("");
+      } catch {
+        setError("ยังยืนยันผลไม่ได้ กรุณาตรวจสอบรายการคลินิกก่อนลองใหม่");
+      }
+    });
   }
-
-  if (!initial)
-    return (
-      <p role="alert" className="wrap">
-        อ่านข้อมูลในแท็บนี้ไม่ได้
-        กรุณาตรวจสอบการตั้งค่าเบราว์เซอร์หรือเปิดแท็บใหม่
-      </p>
-    );
 
   return (
     <main className="wrap">
@@ -164,15 +192,21 @@ function Workspace({ storageKey }: { storageKey: string }) {
           <h1>Clinic Management</h1>
           <p>จัดการข้อมูลคลินิกและเวลาให้บริการ</p>
         </div>
-        <button className="primary" onClick={() => select(newClinic())}>
-          <Icon name="plus" />
-          สมัครคลินิกใหม่
-        </button>
+        {superAdmin && (
+          <button
+            className="primary"
+            disabled={pending}
+            onClick={() => select()}
+          >
+            <Icon name="plus" />
+            สมัครคลินิกใหม่
+          </button>
+        )}
       </div>
       <div className="workspace">
         <aside className="panel">
           <h2>
-            คลินิกทั้งหมด <span className="count">{clinics.length}</span>
+            คลินิกที่ดูแล <span className="count">{clinics.length}</span>
           </h2>
           <label className="search">
             <Icon name="search" />
@@ -184,21 +218,20 @@ function Workspace({ storageKey }: { storageKey: string }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+          {!initial && <p role="alert">โหลดรายการไม่สำเร็จ กรุณารีเฟรชหน้า</p>}
           <div className="list">
             {visible.map((c) => (
               <button
                 key={c.id}
                 aria-pressed={c.id === draft.id}
-                onClick={() => c.id !== draft.id && select(c)}
+                disabled={pending}
+                onClick={() => c.id !== draft.id && select(c.id)}
               >
                 <Icon name="clinic" />
-                <span>
-                  {c.name}
-                  <small>{c.type || "ไม่ระบุประเภท"}</small>
-                </span>
+                <span>{c.name}</span>
               </button>
             ))}
-            {!visible.length && (
+            {initial && !visible.length && (
               <div className="empty">
                 <svg viewBox="0 0 140 100" width="135" aria-hidden="true">
                   <circle cx="70" cy="52" r="45" fill="#e5f6f1" />
@@ -233,181 +266,357 @@ function Workspace({ storageKey }: { storageKey: string }) {
             )}
           </div>
         </aside>
-        <form className="panel" onSubmit={save}>
-          <div className="formTitle">
-            <h2>{draft.id ? "แก้ไขคลินิก" : "สมัครคลินิกใหม่"}</h2>
-            <span>{dirty ? "ยังไม่ได้บันทึก" : saved ? "บันทึกแล้ว" : ""}</span>
-          </div>
-          <div className="columns">
-            <section>
-              <h3>
-                <Icon name="clinic" />
-                ข้อมูลพื้นฐาน
-              </h3>
-              <label>
-                ชื่อคลินิก <em>*</em>
-                <input
-                  id="clinic-name"
-                  required
-                  maxLength={120}
-                  placeholder="เช่น คลินิกสุขใจ"
-                  value={draft.name}
-                  onChange={(e) => change({ name: e.target.value })}
-                />
-              </label>
-              <label>
-                ประเภทคลินิก
-                <input
-                  list="types"
-                  placeholder="เลือกหรือพิมพ์ประเภท"
-                  maxLength={80}
-                  value={draft.type}
-                  onChange={(e) => change({ type: e.target.value })}
-                />
-              </label>
-              <datalist id="types">
-                {[
-                  "เวชกรรมทั่วไป",
-                  "ทันตกรรม",
-                  "กายภาพบำบัด",
-                  "ผิวหนัง",
-                  "สหคลินิก",
-                ].map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-              <label>
-                เบอร์โทรศัพท์
-                <input
-                  type="tel"
-                  maxLength={30}
-                  placeholder="02 000 0000"
-                  value={draft.phone}
-                  onChange={(e) => change({ phone: e.target.value })}
-                />
-              </label>
-              <label>
-                อีเมล
-                <input
-                  type="email"
-                  maxLength={254}
-                  placeholder="clinic@example.com"
-                  value={draft.email}
-                  onChange={(e) => change({ email: e.target.value })}
-                />
-              </label>
-              <label>
-                ที่อยู่
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  placeholder="เลขที่ ถนน เขต/อำเภอ จังหวัด รหัสไปรษณีย์"
-                  value={draft.address}
-                  onChange={(e) => change({ address: e.target.value })}
-                />
-              </label>
-              <label>
-                หมายเหตุ
-                <input
-                  maxLength={250}
-                  placeholder="ข้อมูลเพิ่มเติม (ถ้ามี)"
-                  value={draft.note}
-                  onChange={(e) => change({ note: e.target.value })}
-                />
-              </label>
-            </section>
-            <section>
-              <h3>
-                <Icon name="clock" />
-                เวลาเปิด–ปิด <small>เปิด {openDays} วัน/สัปดาห์</small>
-              </h3>
-              <p>เวลาประเทศไทย (UTC+7)</p>
-              <div className="hours">
-                {draft.hours.map((hour, i) => {
-                  const update = (fields: Partial<typeof hour>) =>
-                    change({
-                      hours: draft.hours.map((h, j) =>
-                        i === j ? { ...h, ...fields } : h,
-                      ),
-                    });
-                  return (
-                    <div className="day" key={days[i]}>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={hour.open}
-                        onClick={() => update({ open: !hour.open })}
-                      >
-                        <i />
-                        {days[i]}
-                      </button>
-                      {hour.open ? (
-                        <>
-                          <input
-                            type="time"
-                            required
-                            aria-label={`เวลาเปิดวัน${days[i]}`}
-                            value={hour.start}
-                            onChange={(e) => update({ start: e.target.value })}
-                          />
-                          <span>–</span>
-                          <input
-                            type="time"
-                            required
-                            aria-label={`เวลาปิดวัน${days[i]}`}
-                            value={hour.end}
-                            onChange={(e) => update({ end: e.target.value })}
-                          />
-                        </>
-                      ) : (
-                        <span className="closed">ปิดทำการ</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <button
-                className="copy"
-                type="button"
-                disabled={!draft.hours[0].open || openDays < 2}
-                onClick={() =>
-                  change({
-                    hours: draft.hours.map((h) =>
-                      h.open ? { ...draft.hours[0] } : h,
-                    ),
-                  })
-                }
-              >
-                <Icon name="copy" />
-                ใช้เวลาวันจันทร์กับทุกวันที่เปิด
-              </button>
-            </section>
-          </div>
-          <div role="status" className={error ? "error" : ""}>
-            {error || (saved && "บันทึกข้อมูลในแท็บนี้แล้ว")}
-          </div>
-          <footer>
+        {!superAdmin && !existing ? (
+          <div className="panel empty" role="status">
+            <h3 className="justify-center">คลินิกที่ดูแล</h3>
             <p>
-              <Icon name="info" />
-              ข้อมูลจะหายเมื่อปิดแท็บนี้
+              {pending
+                ? "กำลังโหลด…"
+                : error || "เลือกคลินิกจากรายการเพื่อดูและแก้ไขข้อมูล"}
             </p>
-            <button
-              type="button"
-              disabled={!dirty}
-              onClick={() => select(original)}
+          </div>
+        ) : (
+          <form className="panel" onSubmit={save}>
+            <div
+              className={error ? "feedback error" : "feedback"}
+              role="status"
             >
-              ยกเลิก
-            </button>
-            <button
-              className="primary"
-              disabled={!!draft.id && !dirty}
-              type="submit"
-            >
-              <Icon name="check" />
-              {draft.id ? "บันทึกการแก้ไข" : "บันทึกคลินิก"}
-            </button>
-          </footer>
-        </form>
+              {pending ? "กำลังดำเนินการ…" : error || notice}
+            </div>
+            <div className="formTitle">
+              <h2>{existing ? "แก้ไขข้อมูลคลินิก" : "สมัครคลินิกใหม่"}</h2>
+              <span>
+                {dirty
+                  ? "ยังไม่ได้บันทึก"
+                  : existing
+                    ? draft.active
+                      ? "เปิดใช้งาน"
+                      : "ปิดใช้งาน"
+                    : ""}
+              </span>
+            </div>
+            <fieldset disabled={pending} className="columns">
+              <section>
+                <h3>
+                  <Icon name="clinic" />
+                  ข้อมูลพื้นฐาน
+                </h3>
+                <label>
+                  ชื่อคลินิก <em>*</em>
+                  <input
+                    id="clinic-name"
+                    required
+                    maxLength={120}
+                    placeholder="เช่น คลินิกสุขใจ"
+                    value={draft.name}
+                    onChange={(e) => change({ name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  ประเภทคลินิก
+                  <input
+                    list="types"
+                    placeholder="เลือกหรือพิมพ์ประเภท"
+                    maxLength={80}
+                    disabled={existing}
+                    value={draft.type}
+                    onChange={(e) => change({ type: e.target.value })}
+                  />
+                </label>
+                <datalist id="types">
+                  {[
+                    "เวชกรรมทั่วไป",
+                    "ทันตกรรม",
+                    "กายภาพบำบัด",
+                    "ผิวหนัง",
+                    "สหคลินิก",
+                  ].map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+                <label>
+                  เบอร์โทรศัพท์
+                  <input
+                    type="tel"
+                    maxLength={30}
+                    placeholder="02 000 0000"
+                    value={draft.phone}
+                    onChange={(e) => change({ phone: e.target.value })}
+                  />
+                </label>
+                <label>
+                  อีเมล
+                  <input
+                    type="email"
+                    maxLength={254}
+                    placeholder="clinic@example.com"
+                    value={draft.email}
+                    onChange={(e) => change({ email: e.target.value })}
+                  />
+                </label>
+                <label>
+                  ที่อยู่
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    placeholder="เลขที่ หมู่ ซอย ถนน"
+                    value={draft.address}
+                    onChange={(e) => change({ address: e.target.value })}
+                  />
+                </label>
+                <label>
+                  ตำบล / แขวง
+                  <input
+                    value={draft.subdistrict}
+                    onChange={(e) => change({ subdistrict: e.target.value })}
+                  />
+                </label>
+                <label>
+                  อำเภอ / เขต
+                  <input
+                    value={draft.district}
+                    onChange={(e) => change({ district: e.target.value })}
+                  />
+                </label>
+                <label>
+                  จังหวัด
+                  <input
+                    value={draft.province}
+                    onChange={(e) => change({ province: e.target.value })}
+                  />
+                </label>
+                <label>
+                  รหัสไปรษณีย์
+                  <input
+                    inputMode="numeric"
+                    pattern="[0-9]{5}"
+                    maxLength={5}
+                    value={draft.postalCode}
+                    onChange={(e) => change({ postalCode: e.target.value })}
+                  />
+                </label>
+                <label>
+                  หมายเหตุ
+                  <input
+                    maxLength={250}
+                    placeholder="ข้อมูลเพิ่มเติม (ถ้ามี)"
+                    value={draft.note}
+                    onChange={(e) => change({ note: e.target.value })}
+                  />
+                </label>
+              </section>
+              <section>
+                <h3>
+                  <Icon name="clock" />
+                  เวลาเปิด–ปิด <small>เปิด {openDays} วัน/สัปดาห์</small>
+                </h3>
+                <p>
+                  {draft.timezone === "Asia/Bangkok"
+                    ? "เวลาประเทศไทย (UTC+7)"
+                    : draft.timezone}
+                </p>
+                <div className="hours">
+                  {draft.hours.map((hour, i) => {
+                    const update = (fields: Partial<typeof hour>) =>
+                      change({
+                        hours: draft.hours.map((h, j) =>
+                          i === j ? { ...h, ...fields } : h,
+                        ),
+                      });
+                    return (
+                      <div className="day" key={days[i]}>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={hour.open}
+                          onClick={() => update({ open: !hour.open })}
+                        >
+                          <i />
+                          {days[i]}
+                        </button>
+                        {hour.open ? (
+                          <>
+                            <input
+                              type="time"
+                              required
+                              aria-label={`เวลาเปิดวัน${days[i]}`}
+                              value={hour.start}
+                              onChange={(e) =>
+                                update({ start: e.target.value })
+                              }
+                            />
+                            <span>–</span>
+                            <input
+                              type="time"
+                              required
+                              aria-label={`เวลาปิดวัน${days[i]}`}
+                              value={hour.end}
+                              onChange={(e) => update({ end: e.target.value })}
+                            />
+                          </>
+                        ) : (
+                          <span className="closed">ปิดทำการ</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  className="copy"
+                  type="button"
+                  disabled={!draft.hours[0].open || openDays < 2}
+                  onClick={() =>
+                    change({
+                      hours: draft.hours.map((h) =>
+                        h.open ? { ...draft.hours[0] } : h,
+                      ),
+                    })
+                  }
+                >
+                  <Icon name="copy" />
+                  ใช้เวลาวันจันทร์กับทุกวันที่เปิด
+                </button>
+                <h3 style={{ marginTop: 20 }}>ข้อมูลเพิ่มเติม</h3>
+                <label>
+                  รหัสคลินิก
+                  <input
+                    placeholder="CLN-001"
+                    disabled={existing}
+                    value={draft.code}
+                    onChange={(e) => change({ code: e.target.value })}
+                  />
+                </label>
+                <label>
+                  เลขใบอนุญาต
+                  <input
+                    disabled={existing}
+                    value={draft.license}
+                    onChange={(e) => change({ license: e.target.value })}
+                  />
+                </label>
+                <label>
+                  รายละเอียดคลินิก
+                  <input
+                    value={draft.description}
+                    onChange={(e) => change({ description: e.target.value })}
+                  />
+                </label>
+                <label>
+                  URL โลโก้
+                  <input
+                    type="url"
+                    pattern="https?://.+"
+                    placeholder="https://"
+                    value={draft.logo}
+                    onChange={(e) => change({ logo: e.target.value })}
+                  />
+                </label>
+                <div className="flex gap-3">
+                  <label className="flex-1">
+                    ละติจูด
+                    <input
+                      type="number"
+                      step="any"
+                      min="-90"
+                      max="90"
+                      value={draft.latitude}
+                      onChange={(e) => change({ latitude: e.target.value })}
+                    />
+                  </label>
+                  <label className="flex-1">
+                    ลองจิจูด
+                    <input
+                      type="number"
+                      step="any"
+                      min="-180"
+                      max="180"
+                      value={draft.longitude}
+                      onChange={(e) => change({ longitude: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <button
+                  className="mt-5"
+                  type="button"
+                  role="switch"
+                  disabled={!superAdmin}
+                  aria-checked={draft.active}
+                  onClick={() => change({ active: !draft.active })}
+                >
+                  <i />
+                  เปิดใช้งานคลินิก
+                </button>
+              </section>
+            </fieldset>
+            {error && (
+              <div className="error" role="alert">
+                {error}
+              </div>
+            )}
+            <footer>
+              {existing && superAdmin ? (
+                <button
+                  className="danger"
+                  type="button"
+                  disabled={pending}
+                  onClick={() => dialog.current?.showModal()}
+                >
+                  ลบคลินิก
+                </button>
+              ) : (
+                <p>
+                  <Icon name="info" />
+                  {existing
+                    ? "แก้ไขได้เฉพาะช่องที่เปิดให้กรอก"
+                    : "ตรวจสอบข้อมูลก่อนสมัครคลินิก"}
+                </p>
+              )}
+              <button
+                className="cancel"
+                type="button"
+                disabled={pending || !dirty}
+                onClick={() => load(original)}
+              >
+                ยกเลิก
+              </button>
+              <button
+                className="primary"
+                disabled={pending || (existing && !dirty)}
+                type="submit"
+              >
+                <Icon name="check" />
+                {pending
+                  ? "กำลังดำเนินการ…"
+                  : existing
+                    ? "บันทึกการแก้ไข"
+                    : "บันทึกคลินิก"}
+              </button>
+            </footer>
+          </form>
+        )}
+        {superAdmin && existing && (
+          <dialog ref={dialog} aria-labelledby="delete-title">
+            <h2 id="delete-title">ยืนยันการลบคลินิก</h2>
+            <p>
+              คลินิก “{original.name}” จะถูกปิดใช้งานและนำออกจากรายการ
+              ข้อมูลยังคงอยู่ในฐานข้อมูล
+            </p>
+            {dirty && <p>การแก้ไขที่ยังไม่ได้บันทึกจะถูกละทิ้ง</p>}
+            <div className="flex justify-end gap-4 mt-6">
+              <button type="button" onClick={() => dialog.current?.close()}>
+                ยกเลิก
+              </button>
+              <button
+                className="confirmDelete"
+                type="button"
+                onClick={remove}
+                disabled={pending}
+              >
+                ยืนยันการลบ
+              </button>
+            </div>
+          </dialog>
+        )}
       </div>
     </main>
   );

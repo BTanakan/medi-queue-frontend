@@ -9,21 +9,27 @@ async function loadUser(showDetails: boolean) {
     const data = await response.json();
     if (!response.ok) {
       return {
-        admin: false,
+        clinicPath: "",
         message: `Failed to load user (${response.status}): ${data?.error ?? "Unknown error"}`,
       };
     }
     return {
-      admin: data?.authenticated === true && isSuperAdmin(data.user?.role_id),
+      clinicPath: !data?.authenticated
+        ? ""
+        : isSuperAdmin(data.user?.role_id)
+          ? "/admin/clinics"
+          : data.canManageClinics
+            ? "/clinics"
+            : "",
       message: showDetails ? JSON.stringify(data, null, 2) : "",
     };
   } catch {
-    return { admin: false, message: "Failed to connect to backend" };
+    return { clinicPath: "", message: "Failed to connect to backend" };
   }
 }
 
 export default function TestBackendButton() {
-  const [result, setResult] = useState({ admin: false, message: "" });
+  const [result, setResult] = useState({ clinicPath: "", message: "" });
 
   const [pending, setPending] = useState(true);
   const started = useRef(false);
@@ -45,9 +51,9 @@ export default function TestBackendButton() {
 
   return (
     <div className="flex flex-col gap-3 max-w-full text-center">
-      {result.admin && (
+      {result.clinicPath && (
         <a
-          href="/admin/clinics"
+          href={result.clinicPath}
           className="rounded-lg bg-teal-700 px-5 py-3 text-white font-medium hover:bg-teal-800"
         >
           Clinic Management
