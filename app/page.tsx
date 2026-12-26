@@ -1,14 +1,20 @@
 import { Suspense } from "react";
 
-import LoginButton from "@/src/components/LoginButton";
+import Landing from "./components/Landing";
 import LogoutButton from "@/src/components/LogoutButton";
 import Profile from "@/src/components/Profile";
 import { auth0 } from "@/src/lib/auth0";
 import TestBackendButton from "./components/TestBackendButton";
 
+export const metadata = {
+  title: "MediQueue | ระบบนัดหมายสำหรับคลินิกและทันตกรรม",
+  description:
+    "จองนัดหมายออนไลน์ จัดตารางแพทย์ และติดตามสถานะผู้ป่วยในที่เดียว",
+};
+
 async function HomeContent() {
   const session = await auth0.getSession();
-  const user = session?.user;
+  if (!session?.user) return <Landing />;
 
   return (
     <main className="min-h-screen bg-[#efefef] flex flex-col items-center justify-center gap-4 px-6 py-12">
@@ -117,31 +123,13 @@ async function HomeContent() {
           </defs>
         </svg>
 
-        {user ? (
-          <>
-            <TestBackendButton />
-            <h1 className="text-[17px] font-bold text-gray-900 tracking-tight">
-              Your account
-            </h1>
-            <div className="w-full h-px bg-gray-100" />
-            <Profile />
-            <LogoutButton />
-          </>
-        ) : (
-          <>
-            <h1 className="text-[17px] font-bold text-gray-900 tracking-tight">
-              Welcome to Sample0
-            </h1>
-            <p className="text-[13px] text-gray-400 text-center leading-relaxed -mt-2">
-              Get started by logging in to your account
-            </p>
-            <div className="h-3" />
-            <LoginButton />
-            <a href="/auth/login?audience=https%3A%2F%2Fapi.mediqueue.com">
-              Login
-            </a>
-          </>
-        )}
+        <TestBackendButton />
+        <h1 className="text-[17px] font-bold text-gray-900 tracking-tight">
+          Your account
+        </h1>
+        <div className="w-full h-px bg-gray-100" />
+        <Profile />
+        <LogoutButton />
       </div>
 
       <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
@@ -161,7 +149,7 @@ export default function Home() {
     <Suspense
       fallback={
         <main className="min-h-screen bg-[#efefef] flex items-center justify-center">
-          <p className="text-gray-400">Loading...</p>
+          <p className="text-gray-400">กำลังโหลด…</p>
         </main>
       }
     >

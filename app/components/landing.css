@@ -1,0 +1,286 @@
+.portal,
+.mqHeader {
+  background: white;
+  color: #101213;
+  font:
+    16px/1.55 Arial,
+    "Leelawadee UI",
+    sans-serif;
+  --lime: #93ff00;
+}
+.rail {
+  width: min(1240px, 92%);
+  margin: auto;
+}
+.mqHeader {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid #dedede;
+}
+.portal section[id] {
+  scroll-margin-top: 140px;
+}
+.utility {
+  border-bottom: 1px solid #e6e6e6;
+  font-size: 13px;
+}
+.utility .rail,
+.mqHeader nav,
+.menu,
+.corp,
+.play,
+.portal footer {
+  display: flex;
+  align-items: center;
+}
+.utility .rail {
+  height: 40px;
+  gap: 18px;
+}
+.utility span {
+  max-width: 35%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.corp {
+  margin-right: auto;
+  font-weight: 1000;
+  letter-spacing: -0.6px;
+  gap: 7px;
+}
+.corp i {
+  width: 17px;
+  height: 17px;
+  background: black;
+  clip-path: polygon(
+    32% 0,
+    68% 0,
+    68% 32%,
+    100% 32%,
+    100% 68%,
+    68% 68%,
+    68% 100%,
+    32% 100%,
+    32% 68%,
+    0 68%,
+    0 32%,
+    32% 32%
+  );
+}
+.mqHeader nav {
+  height: 82px;
+  justify-content: space-between;
+}
+.mqLogo,
+.play {
+  font-family: Arial, sans-serif;
+  font-weight: 1000;
+  letter-spacing: -0.05em;
+}
+.mqLogo {
+  font-size: 28px;
+  font-style: italic;
+  letter-spacing: -2px;
+}
+.mqLogo span {
+  box-shadow: inset 0 -9px var(--lime);
+}
+.mqLogo sup {
+  font-size: 21px;
+}
+.menu {
+  gap: clamp(20px, 3vw, 58px);
+  font-weight: 700;
+}
+.menu a:hover,
+.utility a:hover {
+  box-shadow: inset 0 -4px var(--lime);
+}
+.play {
+  justify-content: center;
+  gap: 20px;
+  color: #090c06;
+  background: var(--lime);
+  padding: 15px 24px;
+  letter-spacing: 0;
+}
+.play:hover {
+  background: #7de000;
+}
+.portal :is(a, button, summary):focus-visible,
+.mqHeader a:focus-visible {
+  outline: 3px solid #3065ce;
+  outline-offset: 3px;
+}
+
+.portal .intro {
+  background: #f4f5f6;
+  border-bottom: 1px solid #ddd;
+}
+.portal .split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+  padding: clamp(40px, 5vw, 80px) 0;
+}
+.portal .intro .split {
+  align-items: center;
+}
+.portal .label {
+  background: var(--lime);
+  padding: 5px 10px;
+  font-size: 14px;
+}
+.portal h1 {
+  font-size: clamp(38px, 4.6vw, 74px);
+  line-height: 1.27;
+  letter-spacing: -0.045em;
+  font-weight: 800;
+  margin: 22px 0;
+}
+.portal h1 span {
+  box-shadow: inset 0 -0.19em var(--lime);
+}
+.portal p {
+  color: #444b51;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.portal h1 + p {
+  max-width: 470px;
+  font-size: 19px;
+}
+.portal .start {
+  display: inline-flex;
+  gap: 48px;
+  background: #101112;
+  color: white;
+  font-weight: bold;
+  padding: 14px 24px;
+  margin-top: 26px;
+}
+.portal .start span {
+  color: var(--lime);
+}
+.portal .start:hover {
+  background: #333;
+}
+.portal h2 {
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 750;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+.portal h3 {
+  font-size: 20px;
+  font-weight: bold;
+}
+#features {
+  background: white;
+  border-top: 4px solid black;
+  padding: 26px 32px 10px;
+}
+.portal article {
+  display: flex;
+  gap: 22px;
+  border-top: 1px solid #ddd;
+  padding: 18px 0;
+}
+.portal article b {
+  font: bold italic 26px Arial;
+  box-shadow: inset 0 -9px var(--lime);
+  align-self: flex-start;
+}
+.portal .lower h2 {
+  border-left: 7px solid var(--lime);
+  padding-left: 14px;
+}
+.portal .lower section > p {
+  min-height: 65px;
+}
+.portal li,
+.portal summary,
+.portal footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #ddd;
+  padding: 16px 0;
+  font-weight: bold;
+}
+.portal li b,
+.portal li span {
+  font-size: 14px;
+  background: var(--lime);
+  padding: 3px 10px;
+}
+.portal li span {
+  background: #eee;
+  color: #555;
+}
+.portal summary {
+  cursor: pointer;
+  gap: 10px;
+}
+.portal summary:after {
+  content: "+";
+  font-size: 20px;
+}
+.portal details[open] summary:after {
+  content: "−";
+}
+.portal details p {
+  padding: 0 0 18px;
+}
+.portal footer {
+  font-size: 13px;
+  padding: 24px 0;
+}
+@media (max-width: 900px) {
+  .portal section[id] {
+    scroll-margin-top: 170px;
+  }
+  .portal .split {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .portal h1 {
+    font-size: clamp(34px, 8vw, 58px);
+  }
+  .portal .lower section > p {
+    min-height: auto;
+    margin-bottom: 20px;
+  }
+  .mqHeader nav {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 12px;
+  }
+  .menu {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    padding: 15px 0;
+    gap: 4px;
+    font-size: clamp(11px, 3.5vw, 15px);
+  }
+  .mqLogo {
+    font-size: 22px;
+  }
+  .play {
+    font-size: 14px;
+    gap: 10px;
+    padding: 12px 15px;
+  }
+  #features {
+    padding: 20px 16px 6px;
+  }
+  .portal article {
+    gap: 14px;
+  }
+  .portal h1 + p {
+    font-size: 17px;
+  }
+}
