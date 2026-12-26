@@ -2,23 +2,15 @@ import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "../auth0";
-
-const GO_API_URL = process.env.GO_API_URL;
+import { backendRequest } from "../backend-me";
 
 export async function proxyGoApi(
   request: NextRequest,
   endpoint: string,
 ): Promise<NextResponse> {
   try {
-    // 1. Validate environment
-    if (!GO_API_URL) {
-      throw new Error("GO_API_URL is not configured");
-    }
-
-    // 2. Get Auth0 Access Token
-    const { token } = await auth0.getAccessToken();
-
-    if (!token) {
+    const session = await auth0.getSession();
+    if (!session?.user) {
       return NextResponse.json(
         {
           code: "UNAUTHORIZED",
@@ -28,41 +20,31 @@ export async function proxyGoApi(
       );
     }
 
-    // 3. Build Go API URL
-    const url = new URL(endpoint, GO_API_URL);
-
-    // Forward query parameters
-    url.search = request.nextUrl.search;
-
-    // 4. Prepare Headers
-    const headers = new Headers();
-
-    headers.set("Authorization", `Bearer ${token}`);
-    headers.set("Accept", "application/json");
-
-    const contentType = request.headers.get("content-type");
-
-    if (contentType) {
-      headers.set("Content-Type", contentType);
+    const method = request.method;
+    if (method !== "GET" && method !== "POST" && method !== "PUT" &&
+        method !== "PATCH" && method !== "DELETE") {
+      return NextResponse.json({ message: "Method not allowed" }, { status: 405 });
+    }
+    let body: unknown;
+    if (method !== "GET" && (method !== "DELETE" || request.body)) {
+      const type = request.headers.get("content-type")?.split(";")[0].trim();
+      if (type !== "application/json") {
+        return NextResponse.json({ message: "Expected JSON" }, { status: 415 });
+      }
+      try {
+        body = await request.json();
+      } catch {
+        return NextResponse.json({ message: "Invalid JSON" }, { status: 400 });
+      }
     }
 
-    // 5. Forward Request Body
-    const hasBody = !["GET", "HEAD"].includes(request.method);
-
-    const body = hasBody ? await request.arrayBuffer() : undefined;
-
-    // 6. Send Request to Go Backend
-    const response = await fetch(url, {
-      method: request.method,
-      headers,
+    const response = await backendRequest(
+      endpoint + request.nextUrl.search,
+      method,
       body,
-      cache: "no-store",
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
-    });
-
-    // 7. Forward Response
-    const responseHeaders = new Headers();
+      AbortSignal.timeout(15_000),
+    );
+    const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
 
     const responseContentType = response.headers.get("content-type");
 
@@ -74,10 +56,7 @@ export async function proxyGoApi(
       status: response.status,
       headers: responseHeaders,
     });
-  } catch (error) {
-    console.error("[Go API Proxy Error]", error);
-
-    // 8. Handle Errors
+  } catch {
     return NextResponse.json(
       {
         code: "API_PROXY_ERROR",

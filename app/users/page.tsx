@@ -9,7 +9,7 @@ import {
 } from "@/src/lib/roles";
 import AccountShell from "../components/AccountShell";
 import Directory from "./Directory";
-import { demoDirectory } from "./demo";
+import { listClinics } from "@/src/lib/clinic-memberships";
 
 export const metadata = { title: "จัดการผู้ใช้ | MediQueue" };
 
@@ -33,16 +33,22 @@ async function Users() {
   if (
     profile.authenticated !== true ||
     profile.sub !== session.user.sub ||
-    !canAccessManagement(role)
+    !profile.user
   )
     redirect("/");
   const superAdmin = isSuperAdmin(role);
+  const tenants =
+    !superAdmin && canAccessManagement(role)
+      ? await listClinics().catch(() => null)
+      : [];
   return (
     <AccountShell section="USERS">
       <Directory
         key={session.user.sub}
         superAdmin={superAdmin}
-        {...demoDirectory(superAdmin)}
+        tenants={tenants ?? []}
+        currentUserId={profile.user.id}
+        initialTenantId={profile.user.tenant_id}
       />
     </AccountShell>
   );

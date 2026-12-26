@@ -1,10 +1,17 @@
-// นี่คือ Fetch Wrapper กลาง ทุก Service จะใช้ตัวนี้ ไม่ต้องเขียน fetch() ซ้ำทุก Endpoint
-
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
 };
 
-const API_BASE_URL = "/api";
+const API_BASE_URL = "/api/v1";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function apiRequest<T>(
   endpoint: string,
@@ -24,12 +31,16 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const error = await response.json().catch(() => null);
 
-    throw new Error(error?.message || `HTTP Error: ${response.status}`);
+    throw new ApiError(
+      response.status,
+      error?.message || error?.error || `HTTP Error: ${response.status}`,
+    );
   }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  return response.json() as Promise<T>;
+  const text = await response.text();
+  return text.trim() ? JSON.parse(text) : (undefined as T);
 }

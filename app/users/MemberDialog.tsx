@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePostUser } from "@/src/features/users/hooks/use-post-user";
+import { usePatchUser } from "@/src/features/users/hooks/use-patch-user";
+import {
+  clinicRoles,
+  MemberSchema,
+  type Member,
+  type UpdateUserRequest,
+} from "@/src/features/users/types/users.types";
 import { thaiRoleName } from "@/src/lib/roles";
 import ContactFields from "../components/ContactFields";
 import { Button, Input, Select } from "../components/ui";
-import { clinicRoles, readContact, type Member } from "./model";
+import { readContact, userError } from "./model";
 
 type Props = {
   member?: Member;
-  tenants: { id: number; name: string }[];
+  clinicName: string;
+  currentUserId: string;
   tenantId: number;
   members: Member[];
   onClose: () => void;
-  onSave: (value: Member) => void;
+  onSave: () => void;
 };
 
 export default function MemberDialog({
   member,
-  tenants,
+  clinicName,
+  currentUserId,
   tenantId,
   members,
   onClose,
@@ -23,52 +33,70 @@ export default function MemberDialog({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
+  const self = !!member && member.user_id === currentUserId;
+  const create = usePostUser(tenantId);
+  const update = usePatchUser(tenantId);
+  const isPending = create.isPending || update.isPending;
+  const callbacks = {
+    onSuccess: onSave,
+    onError: (cause: Error) => setError(userError(cause)),
+  };
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isPending) return;
+    setError("");
     const data = new FormData(event.currentTarget);
     const role_id = Number(data.get("role_id"));
     if (member) {
-      onSave({
-        ...member,
-        ...readContact(data),
-        role_id,
-        is_active: data.has("is_active"),
-      });
+      const contact = readContact(data);
+      const body: UpdateUserRequest = {};
+      for (const key of ["first_name", "last_name"] as const) {
+        const value = contact[key];
+        if (value === member[key]) continue;
+        if (!value || value.length > 100) {
+          setError(
+            "กรุณาระบุชื่อหรือนามสกุลที่แก้ไขให้มีความยาว 1–100 ตัวอักษร",
+          );
+          return;
+        }
+        body[key] = value;
+      }
+      if (contact.phone_number !== (member.phone_number || null))
+        body.phone_number = contact.phone_number ?? "";
+      // The API rejects even unchanged role/status fields for protected accounts.
+      if (!self && clinicRoles.includes(role_id) && role_id !== member.role_id)
+        body.role_id = role_id;
+      if (!self && data.has("is_active") !== member.is_active)
+        body.is_active = data.has("is_active");
+      if (!Object.keys(body).length) {
+        setError("ยังไม่มีข้อมูลที่เปลี่ยนแปลง");
+        return;
+      }
+      update.mutate({ userId: member.user_id, payload: body }, callbacks);
       return;
     }
     const user_id = String(data.get("user_id")).trim().toLowerCase();
-    const tenant = tenants.find((t) => t.id === Number(data.get("tenant_id")));
-    if (!tenant) return;
-    if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(user_id)) {
+    if (!MemberSchema.shape.user_id.safeParse(user_id).success) {
       setError("กรุณาระบุ User ID ในรูปแบบ UUID");
       return;
     }
-    const existing = members.find((m) => m.user_id === user_id);
     if (
-      members.some((m) => m.user_id === user_id && m.tenant_id === tenant.id)
+      members.some((m) => m.user_id === user_id && m.tenant_id === tenantId)
     ) {
       setError("ผู้ใช้นี้เป็นสมาชิกของคลินิกแล้ว");
       return;
     }
-    onSave({
-      user_id,
-      tenant_id: tenant.id,
-      tenant_name: tenant.name,
-      role_id,
-      is_active: true,
-      email: existing?.email ?? null,
-      first_name: existing?.first_name ?? null,
-      last_name: existing?.last_name ?? null,
-      phone_number: existing?.phone_number ?? null,
-      platform_role_id: existing?.platform_role_id,
-    });
+    create.mutate({ user_id, role_id }, callbacks);
   }
   return (
     <dialog
       ref={dialog}
+      onCancel={(event) => {
+        if (isPending) event.preventDefault();
+      }}
       onClose={onClose}
       aria-labelledby="member-title"
       className="fixed inset-0 m-auto w-[92%] max-w-lg rounded-xl bg-white text-zinc-950 shadow-xl backdrop:bg-black/45"
@@ -82,6 +110,7 @@ export default function MemberDialog({
             {member ? "แก้ไขสมาชิก" : "เพิ่มผู้ใช้เข้าคลินิก"}
           </h2>
           <button
+            disabled={isPending}
             type="button"
             className="size-8 rounded text-xl hover:bg-zinc-100"
             aria-label="ปิด"
@@ -101,19 +130,7 @@ export default function MemberDialog({
           </>
         ) : (
           <>
-            <label>
-              คลินิก
-              <Select name="tenant_id" defaultValue={tenantId || ""} required>
-                <option value="" disabled>
-                  เลือกคลินิก
-                </option>
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            <b>{clinicName}</b>
             <label>
               User ID ของบัญชีที่มีอยู่
               <Input
@@ -126,7 +143,16 @@ export default function MemberDialog({
         )}
         <label>
           บทบาทในคลินิก
-          <Select name="role_id" defaultValue={member?.role_id ?? 3}>
+          <Select
+            disabled={self || isPending}
+            name="role_id"
+            defaultValue={member?.role_id ?? 3}
+          >
+            {member?.role_id && !clinicRoles.includes(member.role_id) && (
+              <option value={member.role_id} disabled>
+                {thaiRoleName(member.role_id) ?? "บทบาทเดิม"}
+              </option>
+            )}
             {clinicRoles.map((id) => (
               <option key={id} value={id}>
                 {thaiRoleName(id)}
@@ -139,9 +165,10 @@ export default function MemberDialog({
             เปิดใช้งานในคลินิก
             <input
               type="checkbox"
+              disabled={self || isPending}
               role="switch"
               name="is_active"
-              defaultChecked={member.is_active}
+              defaultChecked={member.is_active ?? false}
               className="h-6 w-11 cursor-pointer appearance-none rounded-full bg-zinc-300 p-1 checked:bg-(--accent) before:block before:size-4 before:rounded-full before:bg-black before:transition-transform checked:before:translate-x-5"
             />
           </label>
@@ -152,9 +179,11 @@ export default function MemberDialog({
           </p>
         )}
         <div className="flex justify-end gap-2 border-t border-zinc-200 pt-4">
-          <Button onClick={() => dialog.current?.close()}>ยกเลิก</Button>
-          <Button primary type="submit">
-            {member ? "บันทึก" : "เพิ่มผู้ใช้"}
+          <Button disabled={isPending} onClick={() => dialog.current?.close()}>
+            ยกเลิก
+          </Button>
+          <Button primary disabled={isPending} type="submit">
+            {isPending ? "กำลังบันทึก…" : member ? "บันทึก" : "เพิ่มผู้ใช้"}
           </Button>
         </div>
       </form>

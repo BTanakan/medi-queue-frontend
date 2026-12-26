@@ -31,9 +31,6 @@ export default function AccountShell({
           <b className="bg-(--accent) px-2 py-1 text-xs tracking-wider">
             MEDIQUEUE / {section}
           </b>
-          <span className="text-xs text-zinc-600">
-            โหมดตัวอย่าง · การแก้ไขจะหายเมื่อรีเฟรช
-          </span>
         </div>
         {children}
       </main>

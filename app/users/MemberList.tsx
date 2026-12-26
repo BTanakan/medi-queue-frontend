@@ -1,7 +1,12 @@
 import { thaiRoleName } from "@/src/lib/roles";
-import { fullName, type Member } from "./model";
+import type { Member } from "@/src/features/users/types/users.types";
+import { fullName } from "./model";
 
-type Props = { rows: Member[]; all: boolean; onEdit: (member: Member) => void };
+type Props = {
+  rows: Member[];
+  all: boolean;
+  onEdit?: (member: Member) => void;
+};
 
 export default function MemberList({ rows, all, onEdit }: Props) {
   return (
@@ -11,14 +16,14 @@ export default function MemberList({ rows, all, onEdit }: Props) {
         <span>{all ? "คลินิก" : "เบอร์โทรศัพท์"}</span>
         <span>บทบาทในคลินิก</span>
         <span>สถานะ</span>
-        <span className="text-right">จัดการ</span>
+        {onEdit && <span className="text-right">จัดการ</span>}
       </div>
       <ul className="divide-y divide-zinc-100">
         {rows.map((m) => {
           const name = fullName(m);
           return (
             <li
-              key={m.tenant_id + m.user_id}
+              key={`${m.tenant_id}:${m.user_id}`}
               className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 hover:bg-zinc-50 lg:grid-cols-[2fr_1.4fr_1fr_1fr_5rem] lg:gap-4 lg:px-6"
             >
               <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
@@ -38,39 +43,47 @@ export default function MemberList({ rows, all, onEdit }: Props) {
                 </div>
               </div>
               <div>
-                {all ? m.tenant_name : m.phone_number || "ไม่ระบุเบอร์โทร"}
+                {all
+                  ? (m.tenant_name ?? "ยังไม่สังกัดคลินิก")
+                  : m.phone_number || "ไม่ระบุเบอร์โทร"}
               </div>
               <div>
-                <b className="text-sm">{thaiRoleName(m.role_id)}</b>
+                <b className="text-sm">{thaiRoleName(m.role_id) ?? "—"}</b>
                 {all && (
                   <small className="block text-zinc-500">
                     ระบบ · {thaiRoleName(m.platform_role_id) ?? "—"}
                   </small>
                 )}
               </div>
-              <span
-                className={
-                  "inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold " +
-                  (m.is_active
-                    ? "bg-[#ecffd6] text-green-950"
-                    : "bg-zinc-100 text-zinc-600")
-                }
-              >
+              {m.is_active === null ? (
+                <span>—</span>
+              ) : (
                 <span
                   className={
-                    "size-2 rounded-full " +
-                    (m.is_active ? "bg-[#66ce00]" : "bg-zinc-400")
+                    "inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold " +
+                    (m.is_active
+                      ? "bg-[#ecffd6] text-green-950"
+                      : "bg-zinc-100 text-zinc-600")
                   }
-                />
-                {m.is_active ? "ใช้งาน" : "ปิดใช้งาน"}
-              </span>
-              <button
-                className="justify-self-end rounded-md border border-zinc-200 bg-white px-3 py-1.5 font-semibold hover:border-zinc-900"
-                aria-label={"แก้ไข " + (name || m.email || m.user_id)}
-                onClick={() => onEdit(m)}
-              >
-                แก้ไข
-              </button>
+                >
+                  <span
+                    className={
+                      "size-2 rounded-full " +
+                      (m.is_active ? "bg-[#66ce00]" : "bg-zinc-400")
+                    }
+                  />
+                  {m.is_active ? "ใช้งาน" : "ปิดใช้งาน"}
+                </span>
+              )}
+              {onEdit && (
+                <button
+                  className="justify-self-end rounded-md border border-zinc-200 bg-white px-3 py-1.5 font-semibold hover:border-zinc-900"
+                  aria-label={"แก้ไข " + (name || m.email || m.user_id)}
+                  onClick={() => onEdit(m)}
+                >
+                  แก้ไข
+                </button>
+              )}
             </li>
           );
         })}

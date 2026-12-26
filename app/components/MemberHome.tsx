@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { canAccessManagement, platformRoleId, thaiRoleName, userRoleId } from "@/src/lib/roles";
+import { thaiRoleName, userRoleId } from "@/src/lib/roles";
 import "./member.css";
 
 const upcoming = [
@@ -55,7 +55,7 @@ async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?
   if (data?.authenticated !== true) return { access: "error" };
   const role = thaiRoleName(userRoleId(data.user));
   const access = {
-    users: canAccessManagement(platformRoleId(data.user)),
+    users: Boolean(data.user),
     clinics: data.canManageClinics === true,
     doctors: data.canManageDoctors === true,
   };

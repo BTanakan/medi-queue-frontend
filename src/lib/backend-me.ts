@@ -8,6 +8,7 @@ export async function backendRequest(
   path: string,
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
   payload?: unknown,
+  signal?: AbortSignal,
 ) {
   const baseUrl = process.env.BACKEND_API_URL?.trim().replace(/\/+$/, "");
   if (!baseUrl) throw new Error("BACKEND_API_URL is required");
@@ -17,6 +18,7 @@ export async function backendRequest(
     console.log("[/me] Authorization", token ? `Bearer ${token}` : "missing");
   }
   return fetch(`${baseUrl}${path}`, {
+    signal,
     method,
     body: JSON.stringify(payload),
     redirect: "error",
