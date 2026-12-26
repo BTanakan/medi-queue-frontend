@@ -2,15 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { isSuperAdmin } from "@/src/lib/roles";
+import { thaiRoleName, userRoleId } from "@/src/lib/roles";
 import "./member.css";
 
 const upcoming = [
-  [
-    "Doctor Management",
-    "จัดการแพทย์และตารางตรวจ",
-    "M4 3v6a5 5 0 0 0 10 0V3M4 3h2m6 0h2M9 14v2a5 5 0 0 0 10 0v-4M21 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
-  ],
   [
     "Appointment Management",
     "จัดการนัดหมาย",
@@ -51,19 +46,19 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-type Access = "loading" | "error" | "none" | "/admin/clinics" | "/clinics";
+type Access = "loading" | "error" | { clinics: boolean; doctors: boolean };
 
-async function checkAccess(signal: AbortSignal): Promise<Access> {
+async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?: string }> {
   const response = await fetch("/api/me", { cache: "no-store", signal });
-  if (!response.ok) return "error";
+  if (!response.ok) return { access: "error" };
   const data = await response.json();
-  if (data?.authenticated !== true) return "error";
-  if (isSuperAdmin(data.user?.role_id)) return "/admin/clinics";
-  return data.canManageClinics === true
-    ? "/clinics"
-    : data.canManageClinics === null
-      ? "error"
-      : "none";
+  if (data?.authenticated !== true) return { access: "error" };
+  const role = thaiRoleName(userRoleId(data.user));
+  const access = {
+    clinics: data.canManageClinics === true,
+    doctors: data.canManageDoctors === true,
+  };
+  return { access, role };
 }
 
 export default function MemberHome({
@@ -75,12 +70,17 @@ export default function MemberHome({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [access, setAccess] = useState<Access>("loading");
+  const [role, setRole] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       checkAccess(controller.signal)
-        .then(setAccess)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setAccess(result.access);
+          setRole(result.role);
+        })
         .catch(() => {
           if (!controller.signal.aborted) setAccess("error");
         });
@@ -90,17 +90,9 @@ export default function MemberHome({
       controller.abort();
     };
   }, [attempt]);
-  const allowed = access === "/admin/clinics" || access === "/clinics";
-  const role =
-    access === "/admin/clinics"
-      ? "Super Admin"
-      : access === "/clinics"
-        ? "Clinic Admin"
-        : access === "none"
-          ? "สมาชิก"
-          : access === "error"
-            ? "ตรวจสอบสิทธิ์ไม่สำเร็จ"
-            : "กำลังตรวจสอบสิทธิ์…";
+  const permissions = typeof access === "object" ? access : null;
+  const accessStatus =
+    access === "error" ? "ตรวจสอบสิทธิ์ไม่สำเร็จ" : "กำลังตรวจสอบสิทธิ์…";
   const clinic = (
     <>
       <Icon path="M3 21h18M5 21V3h14v18M9 21v-6h6v6M12 6v6M9 9h6" />
@@ -115,7 +107,10 @@ export default function MemberHome({
           <a href="#home" className="memberLogo">
             MEDI<span>QUEUE</span>+
           </a>
-          <button onClick={() => dialog.current?.showModal()}>{name}</button>
+          <button onClick={() => dialog.current?.showModal()}>
+            <span>{name}</span>
+            {role && <span> ({role})</span>}
+          </button>
           <a href="/auth/logout">ออกจากระบบ ↗</a>
         </nav>
       </header>
@@ -139,8 +134,8 @@ export default function MemberHome({
             <strong>Profile</strong>
             <span>ดูข้อมูลส่วนตัวและสิทธิ์การใช้งาน</span>
           </button>
-          {allowed ? (
-            <Link className="module live" href={access}>
+          {permissions?.clinics ? (
+            <Link className="module live" href="/clinics">
               {clinic}
             </Link>
           ) : (
@@ -158,9 +153,25 @@ export default function MemberHome({
                 </button>
               ) : (
                 <small>
-                  {access === "loading" ? role : "ต้องมีสิทธิ์ผู้ดูแลคลินิก"}
+                  {access === "loading" ? accessStatus : "เฉพาะผู้ดูแลระบบหลักและผู้ดูแลคลินิก"}
                 </small>
               )}
+            </div>
+          )}
+          {permissions?.doctors ? (
+            <Link className="module live" href="/doctors">
+              <Icon path="M4 3v6a5 5 0 0 0 10 0V3M4 3h2m6 0h2M9 14v2a5 5 0 0 0 10 0v-4M21 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0" />
+              <strong>Doctor Management</strong>
+              <span>จัดการแพทย์ ตารางตรวจ และวันหยุด</span>
+            </Link>
+          ) : (
+            <div className="module">
+              <strong>Doctor Management</strong>
+              <small>
+                {access === "loading" || access === "error"
+                  ? accessStatus
+                  : "ต้องมีสิทธิ์ผู้ดูแลคลินิก"}
+              </small>
             </div>
           )}
         </div>
@@ -184,7 +195,7 @@ export default function MemberHome({
           <dt>อีเมล</dt>
           <dd>{email || "ไม่ได้ระบุ"}</dd>
           <dt>สิทธิ์การใช้งาน</dt>
-          <dd>{role}</dd>
+          <dd>{role ?? (permissions ? "ไม่ระบุบทบาท" : accessStatus)}</dd>
         </dl>
         <form method="dialog">
           <a href="/auth/login?prompt=login">เปลี่ยนบัญชี ↗</a>

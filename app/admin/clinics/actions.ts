@@ -2,16 +2,15 @@
 
 import { auth0 } from "@/src/lib/auth0";
 import { backendMe, backendRequest } from "@/src/lib/backend-me";
-import { isSuperAdmin } from "@/src/lib/roles";
+import { canAccessManagement, thaiRoleName, userRoleId } from "@/src/lib/roles";
 import { type Clinic, clinicPatch, fromTenant, tenantPayload } from "./clinic";
-
-import { listClinics } from "@/src/lib/clinic-memberships";
 
 const errors: Record<number, string> = {
   400: "กรุณาตรวจสอบข้อมูลคลินิก อีเมล ลิงก์โลโก้ และเวลาเปิด–ปิด",
   401: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่",
   403: "คุณไม่มีสิทธิ์ดำเนินการนี้",
-  409: "ชื่อหรือรหัสคลินิกนี้มีอยู่แล้ว",
+  404: "ไม่พบคลินิกนี้",
+  409: "ข้อมูลขัดแย้งกับข้อมูลเดิม กรุณาตรวจสอบรายการคลินิก",
 };
 
 type Operation =
@@ -21,8 +20,21 @@ type Operation =
 
 type Result =
   | { error: string; clinic?: never }
-  | { clinic: Clinic; error?: never }
+  | { clinic: Clinic; role: string | null; error?: never }
   | { deleted: true; error?: never; clinic?: never };
+
+async function getClinicRole(id: number): Promise<string | null> {
+  try {
+    const response = await backendRequest(`/tenants/${id}/me`);
+    if (!response.ok) return null;
+    const member = await response.json();
+    if (member.tenant_id !== id) return null;
+    return thaiRoleName(member.role_id) ??
+      (typeof member.role_name === "string" ? member.role_name : null);
+  } catch {
+    return null;
+  }
+}
 
 async function requestClinic(op: Operation): Promise<Result> {
   try {
@@ -33,25 +45,21 @@ async function requestClinic(op: Operation): Promise<Result> {
     const profile = await me.json();
     if (profile?.authenticated !== true || profile.sub !== session.user.sub)
       return { error: errors[403] };
-    const superAdmin = isSuperAdmin(profile.user?.role_id);
+    if (!canAccessManagement(userRoleId(profile.user)))
+      return { error: errors[403] };
+
     let path = "/tenants";
     let payload;
     if (op.method === "POST") {
-      if (!superAdmin || op.draft?.id !== 0) return { error: errors[403] };
+      if (op.draft?.id !== 0) return { error: errors[400] };
       payload = tenantPayload(op.draft);
     } else {
       if (!Number.isSafeInteger(op.id) || op.id <= 0)
         return { error: "รหัสคลินิกไม่ถูกต้อง" };
-      if (op.method === "DELETE" && !superAdmin) return { error: errors[403] };
-      const clinics = await listClinics();
-      if (!clinics) return { error: "ตรวจสอบสมาชิกคลินิกไม่สำเร็จ" };
-      if (!clinics.some((c) => c.id === op.id)) return { error: errors[403] };
       path += "/" + op.id;
       if (op.method === "PATCH") {
         if (op.original.id !== op.id) return { error: errors[400] };
         payload = clinicPatch(op.original, op.draft);
-        if ("is_active" in payload && !superAdmin)
-          return { error: errors[403] };
         if (!Object.keys(payload).length)
           return { error: "ไม่มีข้อมูลที่เปลี่ยนแปลง" };
       }
@@ -64,7 +72,10 @@ async function requestClinic(op: Operation): Promise<Result> {
           `ดำเนินการไม่สำเร็จ (${response.status}) กรุณาลองอีกครั้ง`,
       };
     if (op.method === "DELETE") return { deleted: true };
-    return { clinic: fromTenant(await response.json()) };
+    const clinic = fromTenant(await response.json());
+    if (op.method !== "POST" && clinic.id !== op.id)
+      return { error: "ข้อมูลไม่ตรงกับคลินิกที่เลือก" };
+    return { clinic, role: await getClinicRole(clinic.id) };
   } catch {
     return {
       error:

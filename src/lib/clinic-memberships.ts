@@ -1,13 +1,34 @@
-import { backendRequest } from "./backend-me";
+import { backendMe, backendRequest } from "./backend-me";
+import { canAccessManagement } from "./roles";
 
-type Membership = { tenant_id: number; tenant_name: string; role_id: number };
+export async function managementClinics(subject: string) {
+  const response = await backendMe();
+  if (!response.ok) return null;
+  const profile = await response.json();
+  if (
+    profile?.authenticated !== true ||
+    profile.sub !== subject ||
+    !canAccessManagement(profile.user?.role_id)
+  ) return false;
+  if (!profile.user?.id) return null;
+  return listClinics(profile.user.id);
+}
 
-export async function listClinics() {
+type Tenant = {
+  id: number;
+  tenant_name: string;
+  clinic_admins: { id: string }[];
+};
+
+export async function listClinics(adminId?: string) {
   const response = await backendRequest("/tenants");
   if (!response.ok) return null;
-  const { tenants }: { tenants: Membership[] } = await response.json();
-  // Only Clinic Admin members can read the tenant detail endpoint.
+  const { tenants }: { tenants: Tenant[] } = await response.json();
+  if (!Array.isArray(tenants) || tenants.some((t) =>
+    !Number.isSafeInteger(t.id) || t.id <= 0 || typeof t.tenant_name !== "string"
+  )) return null;
+  // Doctor management also requires a clinic admin membership.
   return tenants
-    .filter((t) => t.role_id === 2)
-    .map((t) => ({ id: t.tenant_id, name: t.tenant_name }));
+    .filter((t) => adminId === undefined || t.clinic_admins?.some((a) => a.id === adminId))
+    .map((t) => ({ id: t.id, name: t.tenant_name }));
 }
