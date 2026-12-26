@@ -21,7 +21,8 @@ export async function GET() {
       !isSuperAdmin(data.user?.role_id)
     ) {
       const memberships = await listClinics().catch(() => null);
-      data.canManageClinics = Boolean(memberships?.length);
+      data.canManageClinics =
+        memberships === null ? null : memberships.length > 0;
     }
 
     return NextResponse.json(data, {
