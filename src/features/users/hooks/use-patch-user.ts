@@ -7,13 +7,7 @@ export function usePatchUser(tenantId: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
-      userId,
-      payload,
-    }: {
-      userId: string;
-      payload: UpdateUserRequest;
-    }) => resourceService.update(tenantId, userId, payload),
+    mutationFn: (payload: UpdateUserRequest) => resourceService.update(tenantId, payload),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: UsersKeys.list(tenantId) }),
   });

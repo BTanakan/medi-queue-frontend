@@ -9,11 +9,7 @@ const routes = [
     pattern: /^users\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/role$/i,
     methods: ["GET", "POST", "PATCH", "DELETE"],
   },
-  { pattern: /^tenants\/[1-9]\d*\/users$/, methods: ["GET", "POST"] },
-  {
-    pattern: /^tenants\/[1-9]\d*\/users\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i,
-    methods: ["PATCH"],
-  },
+  { pattern: /^tenants\/[1-9]\d*\/users$/, methods: ["GET", "POST", "PATCH"] },
 ];
 
 async function handle(

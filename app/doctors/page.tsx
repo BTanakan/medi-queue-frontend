@@ -5,7 +5,9 @@ import { auth0 } from "@/src/lib/auth0";
 import { backendRequest } from "@/src/lib/backend-me";
 import { managementClinics } from "@/src/lib/clinic-memberships";
 import type { Doctor, Specialty } from "./model";
+import CalendarItems from "./CalendarItems";
 import Editor from "./Editor";
+import DoctorAccount from "./DoctorAccount";
 import "./doctors.css";
 
 export const metadata = { title: "Doctor Management | MediQueue" };
@@ -50,10 +52,17 @@ async function Content({ searchParams }: Props) {
     id = Number(doctor);
   if (doctor && doctor !== "new" && (!Number.isSafeInteger(id) || id < 1))
     notFound();
+  const admin = clinic.role === 2;
   const tab = param("tab");
+  if (!admin && (doctor === "new" || tab === "account")) notFound();
+  const search = param("accountSearch").trim();
+  const accountPage = Math.max(1, parseInt(param("accountPage"), 10) || 1);
+  const candidateQuery = new URLSearchParams({
+    search, page: String(accountPage), limit: "10",
+  });
   const path = doctor && doctor !== "new" ? base + "/" + id : null;
-  const [info, catalog, result, record, holidays] = await Promise.all([
-    get(root),
+  const [info, catalog, result, record, schedules, holidays, account, candidates] = await Promise.all([
+    admin && !clinic.timezone ? get(root) : null,
     get("/specialties"),
     doctor
       ? null
@@ -61,9 +70,19 @@ async function Content({ searchParams }: Props) {
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
     path ? get(path) : null,
+    path && (tab === "hours" || tab === "week") ? get(path + "/schedules") : null,
     path && tab === "holiday" ? get(path + "/holidays") : null,
+    path && tab === "account"
+      ? backendRequest(path + "/account").then(async (r) =>
+          r.ok ? (await r.json()).data : r.status === 404 ? null : undefined,
+        ).catch(() => undefined)
+      : undefined,
+    path && tab === "account"
+      ? backendRequest(base + "/account-candidates?" + candidateQuery)
+          .then((r) => r.ok ? r.json() : null).catch(() => null)
+      : null,
   ]);
-  const zone = info?.timezone;
+  const zone = clinic.timezone || info?.timezone;
   const options = catalog?.specialties ?? catalog;
   const specialties: Specialty[] = Array.isArray(options) ? options : [];
   const list: Doctor[] = Array.isArray(result?.data) ? result.data : [];
@@ -76,11 +95,11 @@ async function Content({ searchParams }: Props) {
   if (!doctor && result?.pagination && page > count) redirect(paging(count));
   let editor;
   if (doctor) {
-    const hours = record?.schedules;
+    const writable = admin || (clinic.role === 4 && record?.is_owner === true);
+    if (!writable && tab === "week") notFound();
+    const hours = schedules?.schedules ?? schedules;
     const rows = holidays?.holidays ?? holidays;
-    editor = path && tab === "holiday" && !zone ? (
-      <p role="alert">ไม่พบเขตเวลาคลินิก กรุณาตรวจสอบการตั้งค่าคลินิก</p>
-    ) : path && (record?.id !== id || record.tenant_id !== tenant) ? (
+    editor = path && (record?.id !== id || record.tenant_id !== tenant) ? (
       <p role="alert">
         โหลดรายละเอียดแพทย์ไม่ได้ กรุณาตรวจสอบ API รายละเอียดแพทย์
       </p>
@@ -88,13 +107,33 @@ async function Content({ searchParams }: Props) {
       <Editor
         key={tenant + "-" + doctor + tab}
         tenant={tenant}
-        zone={zone}
+        admin={admin}
+        writable={writable}
         back={back}
         doctor={record ?? undefined}
         options={specialties}
         tab={tab}
+        panel={path && (tab === "hours" || tab === "holiday") ? (
+          <CalendarItems
+            tenant={tenant}
+            doctor={id}
+            writable={writable}
+            zone={zone}
+            holidays={tab === "holiday"}
+            items={tab === "holiday" ? rows : hours}
+          />
+        ) : path && tab === "account" ? (
+          <DoctorAccount
+            tenant={tenant}
+            doctor={record}
+            account={account}
+            candidates={candidates}
+            search={search}
+            page={accountPage}
+            url={back + "&doctor=" + id + "&tab=account"}
+          />
+        ) : null}
         hours={Array.isArray(hours) ? hours : null}
-        holidays={Array.isArray(rows) ? rows : null}
       />
     );
   }
@@ -108,11 +147,11 @@ async function Content({ searchParams }: Props) {
         </div>
         {doctor ? (
           <Link href={back}>← รายชื่อแพทย์</Link>
-        ) : (
+        ) : admin ? (
           <Link className="go" href={url + "&doctor=new"}>
             ＋ เพิ่มแพทย์
           </Link>
-        )}
+        ) : null}
       </div>
       {doctor ? (
         editor
@@ -204,7 +243,7 @@ async function Content({ searchParams }: Props) {
                     <small>{d.phone_number}</small>
                   </div>
                   <span>{d.is_active ? "เปิดใช้งาน" : "ปิดใช้งาน"}</span>
-                  <Link href={paging(page) + "&doctor=" + d.id}>จัดการ ↗</Link>
+                  <Link href={paging(page) + "&doctor=" + d.id}>{admin || d.is_owner ? "จัดการ" : "ดูข้อมูล"} ↗</Link>
                 </div>
               ))
             )}

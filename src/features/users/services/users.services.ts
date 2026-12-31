@@ -31,13 +31,16 @@ export const resourceService = {
   getAll: async (
     tenantId: number | null,
     signal?: AbortSignal,
+    email?: string,
   ): Promise<Member[]> => {
     const path = tenantId === null ? "/users" : tenantUsers(tenantId);
     const members: Member[] = [];
     const limit = 100;
     for (let page = 1; ; page++) {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (tenantId !== null && email?.trim()) params.set("email", email.trim());
       const response = await apiRequest<GetListResponse>(
-        `${path}?page=${page}&limit=${limit}`,
+        `${path}?${params}`,
         { signal },
       );
       const { data } = GetListResponseSchema.parse(response);
@@ -59,10 +62,9 @@ export const resourceService = {
 
   update: async (
     tenantId: number,
-    userId: string,
     payload: UpdateUserRequest,
   ): Promise<void> => {
-    await apiRequest<void>(`${tenantUsers(tenantId)}/${userId}`, {
+    await apiRequest<void>(tenantUsers(tenantId), {
       method: "PATCH",
       body: UpdateRequestSchema.parse(payload),
     });

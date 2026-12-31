@@ -6,7 +6,7 @@ export const UserRoleRequestSchema = z.strictObject({
 });
 
 export const MemberSchema = z.object({
-  user_id: z.guid(),
+  user_id: z.guid().optional(),
   email: z.string().nullable(),
   first_name: z.string().nullable(),
   last_name: z.string().nullable(),
@@ -23,14 +23,16 @@ export const GetListResponseSchema = z.object({
 });
 
 export const UserRoleResponseSchema = z.object({
-  data: MemberSchema.pick({ user_id: true, role_id: true }),
+  data: z.object({ user_id: z.guid(), role_id: z.int().nullable() }),
 });
 
 export const clinicRoles = [2, 3, 4];
 const roleSchema = z.int().refine((id) => clinicRoles.includes(id));
 
+export const MemberEmailSchema = z.string().trim().pipe(z.email());
+
 export const CreateRequestSchema = z.object({
-  user_id: MemberSchema.shape.user_id,
+  email: MemberEmailSchema,
   role_id: roleSchema,
 });
 
@@ -43,7 +45,10 @@ export const UpdateRequestSchema = z
     is_active: z.boolean(),
   })
   .partial()
-  .refine((payload) => Object.keys(payload).length > 0);
+  .extend({ email: MemberEmailSchema })
+  .refine((payload) =>
+    Object.entries(payload).some(([key, value]) => key !== "email" && value !== undefined),
+  );
 
 export type Member = z.infer<typeof MemberSchema>;
 export type GetListResponse = z.infer<typeof GetListResponseSchema>;

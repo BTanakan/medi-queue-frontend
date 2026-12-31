@@ -2,7 +2,7 @@
 
 import { auth0 } from "@/src/lib/auth0";
 import { backendMe, backendRequest } from "@/src/lib/backend-me";
-import { canAccessManagement, thaiRoleName, userRoleId } from "@/src/lib/roles";
+import { accountAccess, thaiRoleName } from "@/src/lib/roles";
 import { type Clinic, clinicPatch, fromTenant, tenantPayload } from "./clinic";
 
 const errors: Record<number, string> = {
@@ -23,19 +23,6 @@ type Result =
   | { clinic: Clinic; role: string | null; error?: never }
   | { deleted: true; error?: never; clinic?: never };
 
-async function getClinicRole(id: number): Promise<string | null> {
-  try {
-    const response = await backendRequest(`/tenants/${id}/me`);
-    if (!response.ok) return null;
-    const member = await response.json();
-    if (member.tenant_id !== id) return null;
-    return thaiRoleName(member.role_id) ??
-      (typeof member.role_name === "string" ? member.role_name : null);
-  } catch {
-    return null;
-  }
-}
-
 async function requestClinic(op: Operation): Promise<Result> {
   try {
     const session = await auth0.getSession();
@@ -45,7 +32,10 @@ async function requestClinic(op: Operation): Promise<Result> {
     const profile = await me.json();
     if (profile?.authenticated !== true || profile.sub !== session.user.sub)
       return { error: errors[403] };
-    if (!canAccessManagement(userRoleId(profile.user)))
+    const access = accountAccess(profile);
+    if (!access.superAdmin && (op.method === "POST"
+      ? !access.canManage
+      : !access.clinics.some((clinic) => clinic.id === op.id)))
       return { error: errors[403] };
 
     let path = "/tenants";
@@ -75,7 +65,7 @@ async function requestClinic(op: Operation): Promise<Result> {
     const clinic = fromTenant(await response.json());
     if (op.method !== "POST" && clinic.id !== op.id)
       return { error: "ข้อมูลไม่ตรงกับคลินิกที่เลือก" };
-    return { clinic, role: await getClinicRole(clinic.id) };
+    return { clinic, role: thaiRoleName(access.superAdmin ? 1 : 2) ?? null };
   } catch {
     return {
       error:

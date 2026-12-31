@@ -3,7 +3,7 @@ import { usePostUser } from "@/src/features/users/hooks/use-post-user";
 import { usePatchUser } from "@/src/features/users/hooks/use-patch-user";
 import {
   clinicRoles,
-  MemberSchema,
+  MemberEmailSchema,
   type Member,
   type UpdateUserRequest,
 } from "@/src/features/users/types/users.types";
@@ -15,7 +15,7 @@ import { readContact, userError } from "./model";
 type Props = {
   member?: Member;
   clinicName: string;
-  currentUserId: string;
+  currentEmail: string | null;
   tenantId: number;
   members: Member[];
   onClose: () => void;
@@ -25,7 +25,7 @@ type Props = {
 export default function MemberDialog({
   member,
   clinicName,
-  currentUserId,
+  currentEmail,
   tenantId,
   members,
   onClose,
@@ -33,7 +33,7 @@ export default function MemberDialog({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
-  const self = !!member && member.user_id === currentUserId;
+  const self = !!member?.email && member.email.trim().toLowerCase() === currentEmail?.trim().toLowerCase();
   const create = usePostUser(tenantId);
   const update = usePatchUser(tenantId);
   const isPending = create.isPending || update.isPending;
@@ -50,9 +50,15 @@ export default function MemberDialog({
     setError("");
     const data = new FormData(event.currentTarget);
     const role_id = Number(data.get("role_id"));
+    const result = MemberEmailSchema.safeParse(member ? member.email : data.get("email"));
+    if (!result.success) {
+      setError("กรุณาระบุอีเมลที่ถูกต้อง");
+      return;
+    }
+    const email = result.data;
     if (member) {
       const contact = readContact(data);
-      const body: UpdateUserRequest = {};
+      const body: Omit<UpdateUserRequest, "email"> = {};
       for (const key of ["first_name", "last_name"] as const) {
         const value = contact[key];
         if (value === member[key]) continue;
@@ -75,21 +81,17 @@ export default function MemberDialog({
         setError("ยังไม่มีข้อมูลที่เปลี่ยนแปลง");
         return;
       }
-      update.mutate({ userId: member.user_id, payload: body }, callbacks);
-      return;
-    }
-    const user_id = String(data.get("user_id")).trim().toLowerCase();
-    if (!MemberSchema.shape.user_id.safeParse(user_id).success) {
-      setError("กรุณาระบุ User ID ในรูปแบบ UUID");
+      update.mutate({ email, ...body }, callbacks);
       return;
     }
     if (
-      members.some((m) => m.user_id === user_id && m.tenant_id === tenantId)
+      members.some((m) => m.tenant_id === tenantId &&
+        m.email?.trim().toLowerCase() === email.toLowerCase())
     ) {
       setError("ผู้ใช้นี้เป็นสมาชิกของคลินิกแล้ว");
       return;
     }
-    create.mutate({ user_id, role_id }, callbacks);
+    create.mutate({ email, role_id }, callbacks);
   }
   return (
     <dialog
@@ -124,7 +126,6 @@ export default function MemberDialog({
             <div className="rounded-md bg-zinc-100 p-3 wrap-anywhere">
               <b>{member.tenant_name}</b>
               <p>{member.email}</p>
-              <code className="text-xs">{member.user_id}</code>
             </div>
             <ContactFields person={member} />
           </>
@@ -132,11 +133,12 @@ export default function MemberDialog({
           <>
             <b>{clinicName}</b>
             <label>
-              User ID ของบัญชีที่มีอยู่
+              อีเมลของบัญชีที่มีอยู่
               <Input
                 required
-                name="user_id"
-                placeholder="00000000-0000-4000-8000-000000000001"
+                type="email"
+                name="email"
+                placeholder="staff@example.org"
               />
             </label>
           </>

@@ -18,7 +18,7 @@ function roleError(error: unknown) {
 }
 
 type Props = {
-  member: Member;
+  member: Member & { user_id: string };
   self: boolean;
   onClose: () => void;
   onSave: () => void;

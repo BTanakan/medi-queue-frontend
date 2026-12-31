@@ -21,11 +21,11 @@ export default function MemberList({ rows, all, superAdmin, onEdit }: Props) {
         <span className="text-right">จัดการ</span>
       </div>
       <ul className="divide-y divide-zinc-100">
-        {rows.map((m) => {
+        {rows.map((m, index) => {
           const name = fullName(m);
           return (
             <li
-              key={`${m.tenant_id}:${m.user_id}`}
+              key={`${m.tenant_id}:${m.user_id ?? m.email ?? index}`}
               className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 hover:bg-zinc-50 lg:grid-cols-[2fr_1.4fr_1fr_1fr_7rem] lg:gap-4 lg:px-6"
             >
               <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
@@ -38,7 +38,7 @@ export default function MemberList({ rows, all, superAdmin, onEdit }: Props) {
                   </strong>
                   <p
                     className="truncate text-xs text-zinc-500"
-                    title={m.user_id}
+                    title={m.user_id ?? m.email ?? undefined}
                   >
                     {name && m.email ? m.email : m.user_id}
                   </p>
@@ -80,6 +80,8 @@ export default function MemberList({ rows, all, superAdmin, onEdit }: Props) {
               <button
                 className="justify-self-end rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-semibold hover:border-zinc-900"
                 aria-label={action + " " + (name || m.email || m.user_id)}
+                disabled={superAdmin ? !m.user_id : !m.email}
+                title={!superAdmin && !m.email ? "ไม่สามารถแก้ไขสมาชิกที่ไม่มีอีเมล" : undefined}
                 onClick={() => onEdit(m)}
               >
                 {action}

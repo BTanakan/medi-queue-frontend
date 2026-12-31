@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { thaiRoleName, platformRoleId } from "@/src/lib/roles";
+import { accountAccess } from "@/src/lib/roles";
 import "./member.css";
 
 const upcoming = [
@@ -53,7 +53,7 @@ async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?
   if (!response.ok) return { access: "error" };
   const data = await response.json();
   if (data?.authenticated !== true) return { access: "error" };
-  const role = thaiRoleName(platformRoleId(data.user));
+  const { role } = accountAccess(data);
   const access = {
     clinics: data.canManageClinics === true,
     doctors: data.canManageDoctors === true,
@@ -132,11 +132,13 @@ export default function MemberHome({
           </Link>
           {role && (
             <>
-              <Link className="module live" href="/users">
-                <Icon path="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a7 5 0 0 1 14 0v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 6" />
-                <strong>User Management</strong>
-                <span>จัดการผู้ใช้และบทบาทในคลินิก</span>
-              </Link>
+              {permissions?.clinics && (
+                <Link className="module live" href="/users">
+                  <Icon path="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a7 5 0 0 1 14 0v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 6" />
+                  <strong>User Management</strong>
+                  <span>จัดการผู้ใช้และบทบาทในคลินิก</span>
+                  </Link>
+              )}
               {permissions?.clinics ? (
                 <Link className="module live" href="/clinics">
                   {clinic}

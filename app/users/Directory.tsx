@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUsers } from "@/src/features/users/hooks/use-users";
-import { clinicRoles, type Member } from "@/src/features/users/types/users.types";
+import { MemberEmailSchema, clinicRoles, type Member } from "@/src/features/users/types/users.types";
 import Link from "next/link";
 import { Button, Input, Select } from "../components/ui";
 import Icon from "../admin/clinics/Icon";
@@ -14,7 +14,7 @@ import { fullName, userError } from "./model";
 
 type Props = {
   currentUserId: string;
-  initialTenantId?: number;
+  currentEmail: string | null;
   tenants: { id: number; name: string }[];
   superAdmin: boolean;
 };
@@ -32,18 +32,19 @@ function DirectoryContent({
   tenants,
   superAdmin,
   currentUserId,
-  initialTenantId,
+  currentEmail,
 }: Props) {
   const [tenantId, setTenantId] = useState(
-    superAdmin ? 0 : initialTenantId || tenants[0]?.id || 0,
+    superAdmin ? 0 : tenants[0]?.id || 0,
   );
-  const users = useUsers(superAdmin ? null : tenantId);
+  const [query, setQuery] = useState("");
+  const email = superAdmin ? undefined : MemberEmailSchema.safeParse(query).data;
+  const users = useUsers(superAdmin ? null : tenantId, email);
   const members = users.isError ? [] : (users.data ?? []);
   const clinics = new Map(tenants.map((t) => [t.id, t.name]));
-  for (const m of members) {
+  for (const m of superAdmin ? members : []) {
     if (m.tenant_id && m.tenant_name) clinics.set(m.tenant_id, m.tenant_name);
   }
-  const [query, setQuery] = useState("");
   const [role, setRole] = useState(0);
   const [status, setStatus] = useState("all");
   const [editing, setEditing] = useState<Member | "add" | null>(null);
@@ -115,40 +116,12 @@ function DirectoryContent({
                 onChange={(e) => selectClinic(Number(e.target.value))}
               >
                 {superAdmin && <option value={0}>ทุกคลินิก</option>}
-                {!superAdmin && !clinics.has(tenantId) && (
-                  <option value={tenantId}>คลินิก #{tenantId}</option>
-                )}
                 {Array.from(clinics, ([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
                 ))}
               </Select>
-            )}
-            {!superAdmin && (
-              <form
-                key={tenantId}
-                className="flex items-center gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const id = Number(
-                    new FormData(event.currentTarget).get("tenant_id"),
-                  );
-                  if (id === tenantId) void users.refetch();
-                  else selectClinic(id);
-                }}
-              >
-                <Input
-                  name="tenant_id"
-                  aria-label="รหัสคลินิก"
-                  placeholder="รหัสคลินิก"
-                  type="number"
-                  min={1}
-                  max={2147483647}
-                  required
-                />
-                <Button type="submit">เปิดคลินิก</Button>
-              </form>
             )}
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -158,7 +131,7 @@ function DirectoryContent({
               </span>
               <Input
                 aria-label="ค้นหาผู้ใช้"
-                placeholder="ค้นหาชื่อ อีเมล เบอร์โทร หรือ ID"
+                placeholder={superAdmin ? "ค้นหาชื่อ อีเมล เบอร์โทร หรือ ID" : "ค้นหาชื่อ อีเมล หรือเบอร์โทร"}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -195,9 +168,7 @@ function DirectoryContent({
             {notice}
           </span>
         </div>
-        {!superAdmin && !tenantId ? (
-          <p className="p-8 text-center">กรอกรหัสคลินิกที่คุณมีสิทธิ์จัดการ</p>
-        ) : users.isPending ? (
+        {users.isPending ? (
           <p role="status" className="p-8 text-center">
             กำลังโหลดผู้ใช้…
           </p>
@@ -223,9 +194,9 @@ function DirectoryContent({
           แสดง {rows.length} จาก {scope.length} รายการ
         </footer>
       </section>
-      {superAdmin && editing && editing !== "add" && (
+      {superAdmin && editing && editing !== "add" && editing.user_id && (
         <RoleDialog
-          member={editing}
+          member={{ ...editing, user_id: editing.user_id }}
           self={editing.user_id === currentUserId}
           onClose={() => setEditing(null)}
           onSave={() => {
@@ -238,7 +209,7 @@ function DirectoryContent({
         <MemberDialog
           member={editing === "add" ? undefined : editing}
           clinicName={clinics.get(tenantId) ?? `คลินิก #${tenantId}`}
-          currentUserId={currentUserId}
+          currentEmail={currentEmail}
           members={members}
           tenantId={tenantId}
           onClose={() => setEditing(null)}

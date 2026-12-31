@@ -27,6 +27,7 @@ export type Doctor = {
   consultation_fee: number | null;
   is_active: boolean;
   is_account_linked: boolean;
+  is_owner?: boolean;
   specialties: Specialty[];
   schedules?: Shift[];
 };

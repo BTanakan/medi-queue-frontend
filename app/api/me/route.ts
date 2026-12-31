@@ -1,6 +1,6 @@
 import { auth0 } from "@/src/lib/auth0";
 import { backendMe } from "@/src/lib/backend-me";
-import { canAccessManagement, userRoleId } from "@/src/lib/roles";
+import { accountAccess } from "@/src/lib/roles";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -15,8 +15,12 @@ export async function GET() {
     const data = await response.json();
 
     if (response.ok && data?.authenticated === true) {
-      data.canManageClinics = canAccessManagement(userRoleId(data.user));
-      data.canManageDoctors = canAccessManagement(data.user?.role_id);
+      if (data.sub !== session.user.sub) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const access = accountAccess(data);
+      data.canManageClinics = access.canManage;
+      data.canManageDoctors = access.canManageDoctors;
     }
 
     return NextResponse.json(data, {

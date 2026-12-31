@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 import { deleteDoctor, saveDoctor } from "./actions";
 import {
   fields,
-  holidayPayload,
   mobileHint,
   mobilePattern,
   validateHours,
@@ -14,38 +13,34 @@ import {
   type Specialty,
 } from "./model";
 import Hours from "./Hours";
+import NewDoctorEmail from "./NewDoctorEmail";
 
 type Props = {
   tenant: number;
-  zone?: string;
+  admin: boolean;
+  writable: boolean;
   back: string;
   doctor?: Doctor;
   options: Specialty[];
   tab: string;
+  panel: React.ReactNode;
   hours: Shift[] | null;
-  holidays:
-    | {
-        start_at: string;
-        end_at: string;
-        holiday_type: string;
-        reason: string;
-      }[]
-    | null;
 };
 
 export default function Editor({
   tenant,
-  zone,
+  admin,
+  writable,
   back,
   doctor,
   options,
   tab,
+  panel,
   hours,
-  holidays,
 }: Props) {
   const router = useRouter();
   const id = doctor?.id ?? 0;
-  const mode = id && (tab === "hours" || tab === "holiday") ? tab : "profile";
+  const mode = id && tab === "week" ? "hours" : "profile";
   const [shifts, setShifts] = useState<Shift[]>(() =>
     (hours ?? []).map((s) => ({
       day_of_week: s.day_of_week,
@@ -70,15 +65,9 @@ export default function Editor({
     prior.find((s) => s.is_primary)?.id ?? 0,
   );
   const [extra, setExtra] = useState("");
-  const [full, setFull] = useState(true);
   const [pending, setPending] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
-  const dayFormat = new Intl.DateTimeFormat("th-TH", {
-    timeZone: zone,
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const [created, setCreated] = useState<{ createdId: number | null; error: string }>();
   function select(next: number[]) {
     setIds(next);
     if (!next.includes(primary)) setPrimary(next[0] ?? 0);
@@ -86,15 +75,14 @@ export default function Editor({
   async function remove() {
     if (!doctor || pending) return;
     const name = `${doctor.first_name} ${doctor.last_name} (${doctor.doctor_code})`;
-    if (!confirm(`ยืนยันการลบ ${name} ออกจากคลินิกนี้?`))
+    if (!confirm(`ยืนยันการลบ ${name} ออกจากรายชื่อแพทย์? ระบบจะยกเลิกการเชื่อมบัญชีและระงับสมาชิกที่ยังมีบทบาทแพทย์ โดยเก็บประวัติไว้`))
       return;
     setPending("delete");
     setError("");
     try {
       const message = await deleteDoctor(tenant, id);
       if (message) return setError(message);
-      router.replace(back);
-      router.refresh();
+      window.location.replace(back);
     } catch {
       setError("ยังยืนยันการลบไม่ได้ กรุณาตรวจสอบรายชื่อแพทย์ก่อนลองใหม่");
     } finally {
@@ -103,17 +91,14 @@ export default function Editor({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || created) return;
     const form = e.currentTarget;
     const data = new FormData(form);
-    setSaved(false);
+    if (data.has("checkingAccount")) return setError("กรุณารอให้ตรวจสอบบัญชีเสร็จก่อนบันทึก");
     setError("");
     try {
       let body: Record<string, unknown> = {};
-      if (mode === "holiday") {
-        if (!zone) return setError("ไม่พบเขตเวลาคลินิก");
-        body = holidayPayload(data, zone);
-      } else if (mode === "hours") {
+      if (mode === "hours") {
         if (!hours) return;
         if (
           !shifts.length &&
@@ -130,7 +115,7 @@ export default function Editor({
           body[key] =
             key === "consultation_fee" && value ? Number(value) : value || null;
         }
-        if (!doctor || data.has("active") !== doctor.is_active)
+        if (admin && (!doctor || data.has("active") !== doctor.is_active))
           body.is_active = data.has("active");
         if (
           !doctor ||
@@ -150,21 +135,38 @@ export default function Editor({
         if (problem) return setError(problem);
       }
       setPending("save");
-      const message = await saveDoctor(tenant, id, mode, body);
-      if (message) return setError(message);
-      if (mode === "holiday") {
-        form.reset();
-        setSaved(true);
+      const link = !id && data.has("linkAccount");
+      if (link && !confirm(`เพิ่มแพทย์และเชื่อมบัญชี ${body.email} พร้อมกำหนดบทบาทแพทย์ในคลินิกนี้?`)) return;
+      const message = await saveDoctor(tenant, id, mode, body, link);
+      if (typeof message === "object") {
+        setCreated(message);
         router.refresh();
-      } else {
-        router.push(back);
-        router.refresh();
+        return;
       }
+      if (message) return setError(message);
+      router.push(back);
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
     } finally {
       setPending(null);
     }
+  }
+  if (created) {
+    return (
+      <section>
+        <h2>{created.error ? "เพิ่มแพทย์แล้ว" : "เพิ่มแพทย์และเชื่อมบัญชีเรียบร้อยแล้ว"}</h2>
+        {created.error && <p role="alert">ยังยืนยันการเชื่อมบัญชีไม่ได้ · {created.error}</p>}
+        <div className="docBar">
+          {created.createdId && (
+            <Link className="go" href={back + "&doctor=" + created.createdId + "&tab=account"}>
+              ตรวจสอบบัญชีแพทย์
+            </Link>
+          )}
+          <Link href={back}>กลับรายชื่อแพทย์</Link>
+        </div>
+      </section>
+    );
   }
   return (
     <>
@@ -179,10 +181,12 @@ export default function Editor({
               ["profile", "ข้อมูลแพทย์"],
               ["hours", "ตารางตรวจและพัก"],
               ["holiday", "วันหยุด"],
-            ].map(([key, title]) => (
+              ["week", "แก้ไขทั้งสัปดาห์"],
+              ["account", "บัญชีผู้ใช้"],
+            ].filter(([key]) => (key !== "account" || admin) && (key !== "week" || writable)).map(([key, title]) => (
               <Link
                 key={key}
-                className={mode === key ? "go" : ""}
+                className={(tab || "profile") === key ? "go" : ""}
                 href={back + "&doctor=" + id + "&tab=" + key}
               >
                 {title}
@@ -191,14 +195,16 @@ export default function Editor({
           </div>
         </>
       )}
-      <form onSubmit={submit}>
-        <fieldset disabled={!!pending}>
+      {panel ?? <form onSubmit={submit}>
+        <fieldset disabled={!!pending || !writable}>
           {mode === "profile" && (
             <>
               <section>
-                <h2>{id ? "แก้ไขข้อมูลแพทย์" : "เพิ่มแพทย์"}</h2>
+                <h2>{!writable ? "ข้อมูลแพทย์" : id ? "แก้ไขข้อมูลแพทย์" : "เพิ่มแพทย์"}</h2>
                 <div className="docFields">
                   {fields.map(([key, label]) => {
+                    if (!id && key === "email")
+                      return <NewDoctorEmail key={key} tenant={tenant} />;
                     if (key === "phone_number")
                       return (
                         <label key={key}>
@@ -222,7 +228,8 @@ export default function Editor({
                         </label>
                       );
                     const locked =
-                      !!id && ["doctor_code", "license_number"].includes(key);
+                      !!id && (["doctor_code", "license_number"].includes(key) ||
+                        (!admin && ["first_name", "last_name", "title", "consultation_fee"].includes(key)));
                     const required = [
                       "doctor_code",
                       "first_name",
@@ -259,6 +266,7 @@ export default function Editor({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={!admin}
                     name="active"
                     defaultChecked={doctor?.is_active ?? true}
                   />{" "}
@@ -266,6 +274,7 @@ export default function Editor({
                 </label>
               </section>
               <section>
+                <fieldset disabled={!admin}>
                 <h2>ความเชี่ยวชาญ</h2>
                 <div className="docBar">
                   {choices.map((s) => (
@@ -338,6 +347,7 @@ export default function Editor({
                     ))}
                   </select>
                 </label>
+                </fieldset>
               </section>
             </>
           )}
@@ -349,86 +359,24 @@ export default function Editor({
             ) : (
               <Hours shifts={shifts} set={setShifts} />
             ))}
-          {mode === "holiday" && (
-            <section>
-              <h2>เพิ่มวันหยุด</h2>
-              <label>
-                <input
-                  type="checkbox"
-                  name="full"
-                  checked={full}
-                  onChange={(e) => setFull(e.target.checked)}
-                />{" "}
-                หยุดเต็มวัน รวมวันสุดท้ายที่เลือก
-              </label>
-              <div className="docFields">
-                <label>
-                  เริ่ม
-                  <input
-                    key={"s" + full}
-                    required
-                    name="start"
-                    type={full ? "date" : "datetime-local"}
-                  />
-                </label>
-                <label>
-                  สิ้นสุด
-                  <input
-                    key={"e" + full}
-                    required
-                    name="end"
-                    type={full ? "date" : "datetime-local"}
-                  />
-                </label>
-                <label>
-                  ประเภท
-                  <select name="holiday_type">
-                    <option value="vacation">ลาพักร้อน</option>
-                    <option value="training">อบรม</option>
-                  </select>
-                </label>
-                <label>
-                  เหตุผล
-                  <input name="reason" />
-                </label>
-              </div>
-              <h3>วันหยุดที่บันทึกไว้</h3>
-              {!holidays ? (
-                <p>โหลดวันหยุดเดิมไม่ได้</p>
-              ) : !holidays.length ? (
-                <p>ยังไม่มีวันหยุด</p>
-              ) : (
-                holidays.map((h, i) => (
-                  <p key={i}>
-                    {dayFormat.format(new Date(h.start_at))} –{" "}
-                    {dayFormat.format(new Date(h.end_at))} ·{" "}
-                    {h.reason || h.holiday_type}
-                  </p>
-                ))
-              )}
-            </section>
-          )}
           {error && <p role="alert">{error}</p>}
-          {saved && <p role="status">บันทึกวันหยุดแล้ว</p>}
           <div className="docBar">
             <Link href={back}>กลับรายการ</Link>
-            {doctor && mode === "profile" && (
+            {admin && doctor && mode === "profile" && (
               <button type="button" className="deleteDoctor" onClick={remove}>
                 {pending === "delete" ? "กำลังลบ…" : "ลบแพทย์"}
               </button>
             )}
-            <button className="go" disabled={mode === "hours" && !hours}>
+            {writable && <button className="go" disabled={mode === "hours" && !hours}>
               {pending === "save"
                 ? "กำลังบันทึก…"
-                : mode === "holiday"
-                  ? "บันทึกวันหยุด"
                   : mode === "hours"
                     ? "บันทึกตารางตรวจ"
                     : "บันทึกข้อมูลแพทย์"}
-            </button>
+            </button>}
           </div>
         </fieldset>
-      </form>
+      </form>}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth0 } from "@/src/lib/auth0";
 import { backendMe } from "@/src/lib/backend-me";
-import { canAccessManagement, thaiRoleName, userRoleId } from "@/src/lib/roles";
+import { accountAccess } from "@/src/lib/roles";
 import Icon from "./Icon";
 import ClinicManager from "./ClinicManager";
 import "./clinics.css";
@@ -25,10 +25,12 @@ async function Clinics({ path }: Props) {
   if (profile?.authenticated !== true || profile.sub !== session.user.sub)
     redirect("/");
 
-  const roleId = userRoleId(profile.user);
-  if (!canAccessManagement(roleId)) redirect("/");
+  const access = accountAccess(profile);
+  if (!access.canManage) redirect("/");
 
-  const clinics = await listClinics().catch(() => null);
+  const clinics = access.superAdmin
+    ? await listClinics().catch(() => null)
+    : access.clinics;
   if (!clinics) return <Notice path={path} listError />;
   const name = session.user.name || session.user.email || "Admin";
   return (
@@ -49,7 +51,7 @@ async function Clinics({ path }: Props) {
             <b>{name.slice(0, 1).toUpperCase()}</b>
             <div>
               <strong>{name}</strong>
-              <small>{thaiRoleName(roleId)}</small>
+              <small>{access.role}</small>
             </div>
           </div>
         </div>
