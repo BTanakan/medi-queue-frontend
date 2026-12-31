@@ -1,4 +1,9 @@
 import * as z from "zod";
+import { assignablePlatformRoles } from "@/src/lib/roles";
+
+export const UserRoleRequestSchema = z.strictObject({
+  role_id: z.int().refine((id) => assignablePlatformRoles.includes(id)),
+});
 
 export const MemberSchema = z.object({
   user_id: z.guid(),
@@ -15,6 +20,10 @@ export const MemberSchema = z.object({
 
 export const GetListResponseSchema = z.object({
   data: z.array(MemberSchema).nullable(),
+});
+
+export const UserRoleResponseSchema = z.object({
+  data: MemberSchema.pick({ user_id: true, role_id: true }),
 });
 
 export const clinicRoles = [2, 3, 4];

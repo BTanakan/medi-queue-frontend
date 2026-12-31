@@ -3,6 +3,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "../auth0";
 import { backendRequest } from "../backend-me";
+import { UserRoleRequestSchema } from "@/src/features/users/types/users.types";
 
 export async function proxyGoApi(
   request: NextRequest,
@@ -35,6 +36,13 @@ export async function proxyGoApi(
         body = await request.json();
       } catch {
         return NextResponse.json({ message: "Invalid JSON" }, { status: 400 });
+      }
+      if (
+        (method === "POST" || method === "PATCH") &&
+        endpoint.toLowerCase().endsWith("/role") &&
+        !UserRoleRequestSchema.safeParse(body).success
+      ) {
+        return NextResponse.json({ message: "Invalid platform role" }, { status: 400 });
       }
     }
 

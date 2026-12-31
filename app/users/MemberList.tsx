@@ -5,18 +5,20 @@ import { fullName } from "./model";
 type Props = {
   rows: Member[];
   all: boolean;
-  onEdit?: (member: Member) => void;
+  superAdmin: boolean;
+  onEdit: (member: Member) => void;
 };
 
-export default function MemberList({ rows, all, onEdit }: Props) {
+export default function MemberList({ rows, all, superAdmin, onEdit }: Props) {
+  const action = superAdmin ? "บทบาทระบบ" : "แก้ไข";
   return (
     <div>
-      <div className="hidden grid-cols-[2fr_1.4fr_1fr_1fr_5rem] gap-4 border-y border-zinc-200 bg-zinc-50 px-6 py-3 text-xs font-bold text-zinc-600 lg:grid">
+      <div className="hidden grid-cols-[2fr_1.4fr_1fr_1fr_7rem] gap-4 border-y border-zinc-200 bg-zinc-50 px-6 py-3 text-xs font-bold text-zinc-600 lg:grid">
         <span>ผู้ใช้ / อีเมล</span>
         <span>{all ? "คลินิก" : "เบอร์โทรศัพท์"}</span>
-        <span>บทบาทในคลินิก</span>
+        <span>{superAdmin ? "บทบาทคลินิก / ระบบ" : "บทบาทในคลินิก"}</span>
         <span>สถานะ</span>
-        {onEdit && <span className="text-right">จัดการ</span>}
+        <span className="text-right">จัดการ</span>
       </div>
       <ul className="divide-y divide-zinc-100">
         {rows.map((m) => {
@@ -24,7 +26,7 @@ export default function MemberList({ rows, all, onEdit }: Props) {
           return (
             <li
               key={`${m.tenant_id}:${m.user_id}`}
-              className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 hover:bg-zinc-50 lg:grid-cols-[2fr_1.4fr_1fr_1fr_5rem] lg:gap-4 lg:px-6"
+              className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 hover:bg-zinc-50 lg:grid-cols-[2fr_1.4fr_1fr_1fr_7rem] lg:gap-4 lg:px-6"
             >
               <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-100 font-bold text-zinc-700">
@@ -49,7 +51,7 @@ export default function MemberList({ rows, all, onEdit }: Props) {
               </div>
               <div>
                 <b className="text-sm">{thaiRoleName(m.role_id) ?? "—"}</b>
-                {all && (
+                {superAdmin && (
                   <small className="block text-zinc-500">
                     ระบบ · {thaiRoleName(m.platform_role_id) ?? "—"}
                   </small>
@@ -75,15 +77,13 @@ export default function MemberList({ rows, all, onEdit }: Props) {
                   {m.is_active ? "ใช้งาน" : "ปิดใช้งาน"}
                 </span>
               )}
-              {onEdit && (
-                <button
-                  className="justify-self-end rounded-md border border-zinc-200 bg-white px-3 py-1.5 font-semibold hover:border-zinc-900"
-                  aria-label={"แก้ไข " + (name || m.email || m.user_id)}
-                  onClick={() => onEdit(m)}
-                >
-                  แก้ไข
-                </button>
-              )}
+              <button
+                className="justify-self-end rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-semibold hover:border-zinc-900"
+                aria-label={action + " " + (name || m.email || m.user_id)}
+                onClick={() => onEdit(m)}
+              >
+                {action}
+              </button>
             </li>
           );
         })}

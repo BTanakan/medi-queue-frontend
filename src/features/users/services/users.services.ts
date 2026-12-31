@@ -3,6 +3,8 @@ import {
   CreateRequestSchema,
   GetListResponseSchema,
   UpdateRequestSchema,
+  UserRoleResponseSchema,
+  UserRoleRequestSchema,
   type CreateUserRequest,
   type GetListResponse,
   type Member,
@@ -14,6 +16,18 @@ function tenantUsers(tenantId: number) {
 }
 
 export const resourceService = {
+  getRole: async (userId: string, signal?: AbortSignal) => {
+    const response = await apiRequest<unknown>(`/users/${userId}/role`, { signal });
+    return UserRoleResponseSchema.parse(response).data.role_id;
+  },
+
+  saveRole: async (userId: string, current: number | null, next: number | null) => {
+    await apiRequest<void>(`/users/${userId}/role`, {
+      method: next === null ? "DELETE" : current === null ? "POST" : "PATCH",
+      body: next === null ? undefined : UserRoleRequestSchema.parse({ role_id: next }),
+    });
+  },
+
   getAll: async (
     tenantId: number | null,
     signal?: AbortSignal,

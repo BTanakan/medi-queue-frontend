@@ -5,6 +5,10 @@ import { proxyGoApi } from "@/src/lib/api/proxy";
 const routes = [
   { pattern: /^me\/profile$/, methods: ["GET", "PATCH"] },
   { pattern: /^users$/, methods: ["GET"] },
+  {
+    pattern: /^users\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\/role$/i,
+    methods: ["GET", "POST", "PATCH", "DELETE"],
+  },
   { pattern: /^tenants\/[1-9]\d*\/users$/, methods: ["GET", "POST"] },
   {
     pattern: /^tenants\/[1-9]\d*\/users\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i,

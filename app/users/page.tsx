@@ -6,6 +6,7 @@ import {
   canAccessManagement,
   isSuperAdmin,
   platformRoleId,
+  thaiRoleName,
 } from "@/src/lib/roles";
 import AccountShell from "../components/AccountShell";
 import Directory from "./Directory";
@@ -36,6 +37,7 @@ async function Users() {
     !profile.user
   )
     redirect("/");
+  if (!thaiRoleName(role)) redirect("/profile");
   const superAdmin = isSuperAdmin(role);
   const tenants =
     !superAdmin && canAccessManagement(role)

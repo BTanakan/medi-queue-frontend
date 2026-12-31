@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { thaiRoleName, userRoleId } from "@/src/lib/roles";
+import { thaiRoleName, platformRoleId } from "@/src/lib/roles";
 import "./member.css";
 
 const upcoming = [
@@ -46,16 +46,15 @@ function Icon({ path }: { path: string }) {
   );
 }
 
-type Access = "loading" | "error" | { clinics: boolean; doctors: boolean; users: boolean };
+type Access = "loading" | "error" | { clinics: boolean; doctors: boolean };
 
 async function checkAccess(signal: AbortSignal): Promise<{ access: Access; role?: string }> {
   const response = await fetch("/api/me", { cache: "no-store", signal });
   if (!response.ok) return { access: "error" };
   const data = await response.json();
   if (data?.authenticated !== true) return { access: "error" };
-  const role = thaiRoleName(userRoleId(data.user));
+  const role = thaiRoleName(platformRoleId(data.user));
   const access = {
-    users: Boolean(data.user),
     clinics: data.canManageClinics === true,
     doctors: data.canManageDoctors === true,
   };
@@ -131,65 +130,66 @@ export default function MemberHome({
             <strong>Profile</strong>
             <span>ดูและแก้ไขข้อมูลส่วนตัว</span>
           </Link>
-          {permissions?.users && (
-            <Link className="module live" href="/users">
-              <Icon path="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a7 5 0 0 1 14 0v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 6" />
-              <strong>User Management</strong>
-              <span>จัดการผู้ใช้และบทบาทในคลินิก</span>
-            </Link>
-          )}
-          {permissions?.clinics ? (
-            <Link className="module live" href="/clinics">
-              {clinic}
-            </Link>
-          ) : (
-            <div className="module" aria-live="polite">
-              {clinic}
-              {access === "error" ? (
-                <button
-                  className="retry"
-                  onClick={() => {
-                    setAccess("loading");
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  ตรวจสอบสิทธิ์ไม่สำเร็จ · ลองอีกครั้ง
-                </button>
+          {role && (
+            <>
+              <Link className="module live" href="/users">
+                <Icon path="M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a7 5 0 0 1 14 0v2M17 4a4 4 0 0 1 0 8m2 3q3 1 3 6" />
+                <strong>User Management</strong>
+                <span>จัดการผู้ใช้และบทบาทในคลินิก</span>
+              </Link>
+              {permissions?.clinics ? (
+                <Link className="module live" href="/clinics">
+                  {clinic}
+                </Link>
               ) : (
-                <small>
-                  {access === "loading" ? accessStatus : "เฉพาะผู้ดูแลระบบหลักและผู้ดูแลคลินิก"}
-                </small>
+                <div className="module" aria-live="polite">
+                  {clinic}
+                  <small>เฉพาะผู้ดูแลระบบหลักและผู้ดูแลคลินิก</small>
+                </div>
               )}
-            </div>
-          )}
-          {permissions?.doctors ? (
-            <Link className="module live" href="/doctors">
-              <Icon path="M4 3v6a5 5 0 0 0 10 0V3M4 3h2m6 0h2M9 14v2a5 5 0 0 0 10 0v-4M21 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0" />
-              <strong>Doctor Management</strong>
-              <span>จัดการแพทย์ ตารางตรวจ และวันหยุด</span>
-            </Link>
-          ) : (
-            <div className="module">
-              <strong>Doctor Management</strong>
-              <small>
-                {access === "loading" || access === "error"
-                  ? accessStatus
-                  : "ต้องมีสิทธิ์ผู้ดูแลคลินิก"}
-              </small>
-            </div>
+              {permissions?.doctors ? (
+                <Link className="module live" href="/doctors">
+                  <Icon path="M4 3v6a5 5 0 0 0 10 0V3M4 3h2m6 0h2M9 14v2a5 5 0 0 0 10 0v-4M21 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0" />
+                  <strong>Doctor Management</strong>
+                  <span>จัดการแพทย์ ตารางตรวจ และวันหยุด</span>
+                </Link>
+              ) : (
+                <div className="module">
+                  <strong>Doctor Management</strong>
+                  <small>
+                    ต้องมีสิทธิ์ผู้ดูแลคลินิก
+                  </small>
+                </div>
+              )}
+            </>
           )}
         </div>
-        <h2>เมนูที่กำลังพัฒนา</h2>
-        <div className="upcoming">
-          {upcoming.map(([title, description, path]) => (
-            <article className="module" key={title}>
-              <Icon path={path} />
-              <strong>{title}</strong>
-              <span>{description}</span>
-              <small>ยังไม่รองรับขณะนี้</small>
-            </article>
-          ))}
-        </div>
+        {role && (
+          <>
+            <h2>เมนูที่กำลังพัฒนา</h2>
+            <div className="upcoming">
+              {upcoming.map(([title, description, path]) => (
+                <article className="module" key={title}>
+                  <Icon path={path} />
+                  <strong>{title}</strong>
+                  <span>{description}</span>
+                  <small>ยังไม่รองรับขณะนี้</small>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+        {access === "error" && (
+          <button
+            className="retry"
+            onClick={() => {
+              setAccess("loading");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            ตรวจสอบสิทธิ์ไม่สำเร็จ · ลองอีกครั้ง
+          </button>
+        )}
       </main>
       <dialog ref={dialog} aria-labelledby="profileTitle">
         <h2 id="profileTitle">Profile</h2>

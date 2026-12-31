@@ -9,6 +9,7 @@ import Icon from "../admin/clinics/Icon";
 import { thaiRoleName } from "@/src/lib/roles";
 import MemberDialog from "./MemberDialog";
 import MemberList from "./MemberList";
+import RoleDialog from "./RoleDialog";
 import { fullName, userError } from "./model";
 
 type Props = {
@@ -91,9 +92,7 @@ function DirectoryContent({
           <Link href="/profile" className="font-semibold hover:underline">
             โปรไฟล์ของฉัน
           </Link>
-          {superAdmin ? (
-            <span className="text-zinc-500">ดูข้อมูลได้อย่างเดียว</span>
-          ) : (
+          {!superAdmin && (
             <Button
               primary
               disabled={!users.isSuccess}
@@ -211,7 +210,8 @@ function DirectoryContent({
           <MemberList
             rows={rows}
             all={all}
-            onEdit={superAdmin ? undefined : setEditing}
+            superAdmin={superAdmin}
+            onEdit={setEditing}
           />
         ) : (
           <div className="grid justify-items-center gap-4 py-16">
@@ -223,6 +223,17 @@ function DirectoryContent({
           แสดง {rows.length} จาก {scope.length} รายการ
         </footer>
       </section>
+      {superAdmin && editing && editing !== "add" && (
+        <RoleDialog
+          member={editing}
+          self={editing.user_id === currentUserId}
+          onClose={() => setEditing(null)}
+          onSave={() => {
+            setNotice("บันทึกบทบาทระบบแล้ว");
+            setEditing(null);
+          }}
+        />
+      )}
       {!superAdmin && editing && (
         <MemberDialog
           member={editing === "add" ? undefined : editing}

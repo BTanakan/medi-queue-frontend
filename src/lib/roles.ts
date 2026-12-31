@@ -24,6 +24,10 @@ const thaiRoles = new Map([
   [5, "ผู้ป่วย"],
 ]);
 
+export const assignablePlatformRoles = Array.from(thaiRoles.keys()).filter(
+  (id) => !isSuperAdmin(id),
+);
+
 export function thaiRoleName(roleId: unknown) {
   return typeof roleId === "number" ? thaiRoles.get(roleId) : undefined;
 }
