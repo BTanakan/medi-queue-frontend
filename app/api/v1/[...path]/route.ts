@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { proxyGoApi } from "@/src/lib/api/proxy";
+import { doctorRoutes } from "@/src/lib/api/doctors";
 
 // Paths are relative to BACKEND_API_URL, which already includes /api/v1.
 const routes = [
@@ -18,7 +19,8 @@ async function handle(
 ) {
   const { path } = await params;
   const endpoint = path.join("/");
-  const route = routes.find(({ pattern }) => pattern.test(endpoint));
+  const doctorRoute = doctorRoutes.find(({ pattern }) => pattern.test(endpoint));
+  const route = doctorRoute ?? routes.find(({ pattern }) => pattern.test(endpoint));
   if (!route || path.some((part) => !/^[\w-]+$/.test(part))) {
     return Response.json({ message: "Not found" }, { status: 404 });
   }
@@ -28,7 +30,7 @@ async function handle(
       { status: 405, headers: { Allow: route.methods.join(", ") } },
     );
   }
-  return proxyGoApi(request, "/" + endpoint);
+  return proxyGoApi(request, "/" + endpoint, !!doctorRoute);
 }
 
 export { handle as GET, handle as POST, handle as PUT, handle as PATCH, handle as DELETE };

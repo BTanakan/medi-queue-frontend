@@ -1,36 +1,6 @@
-export type Interval = { start_time: string; end_time: string };
-export type Shift = Interval & {
-  day_of_week: number;
-  slot_duration: number;
-  is_active: boolean;
-  breaks: (Interval & { reason: string })[];
-};
-export type Specialty = {
-  id: number;
-  name_th: string;
-  name_en?: string | null;
-  is_primary?: boolean;
-};
-export type Doctor = {
-  id: number;
-  tenant_id: number;
-  doctor_code: string;
-  title: string | null;
-  first_name: string;
-  last_name: string;
-  nickname?: string | null;
-  phone_number?: string;
-  email?: string;
-  profile_image_url?: string | null;
-  bio?: string | null;
-  license_number?: string;
-  consultation_fee: number | null;
-  is_active: boolean;
-  is_account_linked: boolean;
-  is_owner?: boolean;
-  specialties: Specialty[];
-  schedules?: Shift[];
-};
+import type { Interval, Shift } from "@/src/features/doctors/types/doctors.types";
+export type { Doctor, Shift, Specialty } from "@/src/features/doctors/types/doctors.types";
+
 export const days = [
   "จันทร์",
   "อังคาร",

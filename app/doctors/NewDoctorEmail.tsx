@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { resourceService } from "@/src/features/users/services/users.services";
 import type { Member } from "@/src/features/users/types/users.types";
 import { thaiRoleName } from "@/src/lib/roles";
-import { canLinkDoctorEmail } from "./actions";
+import { canLinkDoctorEmail } from "@/src/features/doctors/services/doctors.services";
 
 const pageSize = 5;
 

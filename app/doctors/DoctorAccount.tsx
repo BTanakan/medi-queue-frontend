@@ -1,28 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { doctorsKeys } from "@/src/features/doctors/hooks/doctors.keys";
 import { useRouter } from "next/navigation";
 import { thaiRoleName } from "@/src/lib/roles";
-import { changeDoctorAccount } from "./actions";
-import type { Doctor } from "./model";
-
-type Member = {
-  email: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  role_id: number;
-  role_name: string;
-  is_active: boolean;
-};
+import { changeDoctorAccount } from "@/src/features/doctors/services/doctors.services";
+import type { Account, Doctor, Member, Page } from "@/src/features/doctors/types/doctors.types";
 
 type Props = {
   tenant: number;
   doctor: Doctor;
-  account?: (Member & { doctor_id: number }) | null;
-  candidates: {
-    data: Member[] | null;
-    pagination: { total: number; total_pages: number };
-  } | null;
+  account?: Account | null;
+  candidates: Page<Member> | null;
   search: string;
   page: number;
   url: string;
@@ -40,6 +30,8 @@ export default function DoctorAccount({
   tenant, doctor, account, candidates, search, page, url,
 }: Props) {
   const router = useRouter();
+  const client = useQueryClient();
+  const reload = () => client.invalidateQueries({ queryKey: doctorsKeys.all(tenant) });
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,7 +50,7 @@ export default function DoctorAccount({
   function refresh() {
     setError("");
     setNotice("");
-    start(() => router.refresh());
+    start(() => reload());
   }
 
   function save(email?: string) {
@@ -80,7 +72,7 @@ export default function DoctorAccount({
         );
         if (result) return setError(result);
         setNotice(label + "เรียบร้อยแล้ว");
-        router.refresh();
+        await reload();
       } catch {
         setError("ไม่สามารถยืนยันผลได้ กรุณาโหลดข้อมูลใหม่");
       }

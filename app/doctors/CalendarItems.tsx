@@ -1,23 +1,11 @@
 "use client";
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { calendarRequest } from "./actions";
+import { useQueryClient } from "@tanstack/react-query";
+import { doctorsKeys } from "@/src/features/doctors/hooks/doctors.keys";
+import type { Item } from "@/src/features/doctors/types/doctors.types";
+import { calendarRequest } from "@/src/features/doctors/services/doctors.services";
 import { days, holidayPayload } from "./model";
-
-type Item = {
-  id: number;
-  start_time?: string;
-  end_time?: string;
-  day_of_week?: number;
-  slot_duration?: number;
-  is_active?: boolean;
-  breaks?: Item[];
-  start_at?: string;
-  end_at?: string;
-  holiday_type?: string;
-  reason?: string | null;
-};
 
 type Kind = "schedules" | "breaks" | "holidays";
 const labels = { schedules: "ช่วงตรวจ", breaks: "เวลาพัก", holidays: "วันหยุด" };
@@ -40,7 +28,8 @@ type Draft = { kind: Kind; path: string; item?: Item; parent?: Item };
 export default function CalendarItems({ tenant, doctor, writable, zone: clinicZone, holidays, items }: Props) {
   const [fallbackZone, setFallbackZone] = useState("Asia/Bangkok");
   const zone = clinicZone || fallbackZone;
-  const router = useRouter();
+  const client = useQueryClient();
+  const reload = () => client.invalidateQueries({ queryKey: doctorsKeys.all(tenant) });
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Draft>();
   const [full, setFull] = useState(false);
@@ -80,7 +69,7 @@ export default function CalendarItems({ tenant, doctor, writable, zone: clinicZo
       let item: Item | undefined;
       if (row || parent) {
         const result = await calendarRequest(tenant, doctor, path, "GET");
-        if (result.error) return setError(result.error);
+        if (!result.data) return setError(result.error ?? "โหลดรายการไม่สำเร็จ");
         if (row) {
           if (result.data?.id !== row.id) return setError("ข้อมูลไม่ตรงกับรายการที่เลือก");
           item = result.data;
@@ -101,7 +90,7 @@ export default function CalendarItems({ tenant, doctor, writable, zone: clinicZo
       const result = await calendarRequest(tenant, doctor, base + "/" + row.id, "DELETE");
       if (result.error) return setError(result.error);
       setNotice("ลบ" + labels[target] + "แล้ว");
-      router.refresh();
+      await reload();
     });
   }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +120,7 @@ export default function CalendarItems({ tenant, doctor, writable, zone: clinicZo
       if (result.error) return setError(result.error);
       dialog.current?.close();
       setNotice("บันทึก" + labels[draft.kind] + "แล้ว");
-      router.refresh();
+      await reload();
     });
   }
   function controls(target: Kind, row: Item, parent?: Item) {
@@ -161,7 +150,7 @@ export default function CalendarItems({ tenant, doctor, writable, zone: clinicZo
         <p role="status">{pending ? "กำลังดำเนินการ…" : notice}</p>
         {!draft && error && <p role="alert">{error}</p>}
         {!Array.isArray(items) ? (
-          <p role="alert">โหลดรายการไม่สำเร็จ <button onClick={() => router.refresh()}>ลองอีกครั้ง</button></p>
+          <p role="alert">โหลดรายการไม่สำเร็จ <button onClick={() => reload()}>ลองอีกครั้ง</button></p>
         ) : !items.length ? <p>ยังไม่มี{labels[kind]}</p> : items.map((row) => (
           <article className="border-t border-zinc-200 py-4" key={row.id}>
             <div className="docBar">

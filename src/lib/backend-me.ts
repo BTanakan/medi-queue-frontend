@@ -14,9 +14,6 @@ export async function backendRequest(
   if (!baseUrl) throw new Error("BACKEND_API_URL is required");
 
   const { token } = await auth0.getAccessToken();
-  if (process.env.NODE_ENV === "development" && path === "/me") {
-    console.log("[/me] Authorization", token ? `Bearer ${token}` : "missing");
-  }
   return fetch(`${baseUrl}${path}`, {
     signal,
     method,

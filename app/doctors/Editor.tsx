@@ -2,7 +2,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { deleteDoctor, saveDoctor } from "./actions";
+import { useCreateDoctor } from "@/src/features/doctors/hooks/use-create-doctor";
+import { usePatchDoctor } from "@/src/features/doctors/hooks/use-patch-doctor";
+import { useDeleteDoctor } from "@/src/features/doctors/hooks/use-delete-doctor";
+import { saveError } from "@/src/features/doctors/services/doctors.services";
 import {
   fields,
   mobileHint,
@@ -40,6 +43,9 @@ export default function Editor({
 }: Props) {
   const router = useRouter();
   const id = doctor?.id ?? 0;
+  const create = useCreateDoctor(tenant);
+  const update = usePatchDoctor(tenant, id);
+  const deletion = useDeleteDoctor(tenant, id);
   const mode = id && tab === "week" ? "hours" : "profile";
   const [shifts, setShifts] = useState<Shift[]>(() =>
     (hours ?? []).map((s) => ({
@@ -80,11 +86,10 @@ export default function Editor({
     setPending("delete");
     setError("");
     try {
-      const message = await deleteDoctor(tenant, id);
-      if (message) return setError(message);
-      window.location.replace(back);
-    } catch {
-      setError("ยังยืนยันการลบไม่ได้ กรุณาตรวจสอบรายชื่อแพทย์ก่อนลองใหม่");
+      await deletion.mutateAsync();
+      router.replace(back);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "ยังยืนยันการลบไม่ได้ กรุณาตรวจสอบรายชื่อแพทย์ก่อนลองใหม่");
     } finally {
       setPending(null);
     }
@@ -137,17 +142,15 @@ export default function Editor({
       setPending("save");
       const link = !id && data.has("linkAccount");
       if (link && !confirm(`เพิ่มแพทย์และเชื่อมบัญชี ${body.email} พร้อมกำหนดบทบาทแพทย์ในคลินิกนี้?`)) return;
-      const message = await saveDoctor(tenant, id, mode, body, link);
-      if (typeof message === "object") {
-        setCreated(message);
-        router.refresh();
-        return;
+      if (id) {
+        await update.mutateAsync({ body, hours: mode === "hours" });
+      } else {
+        const result = await create.mutateAsync({ body, link });
+        if (result) return setCreated(result);
       }
-      if (message) return setError(message);
       router.push(back);
-      router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
+      setError(saveError(err));
     } finally {
       setPending(null);
     }

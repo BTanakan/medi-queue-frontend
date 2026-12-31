@@ -1,6 +1,7 @@
 import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
+import { prepareDoctorRequest } from "./doctors";
 import { auth0 } from "../auth0";
 import { backendRequest } from "../backend-me";
 import { UserRoleRequestSchema } from "@/src/features/users/types/users.types";
@@ -8,7 +9,8 @@ import { UserRoleRequestSchema } from "@/src/features/users/types/users.types";
 export async function proxyGoApi(
   request: NextRequest,
   endpoint: string,
-): Promise<NextResponse> {
+  doctorRoute = false,
+): Promise<Response> {
   try {
     const session = await auth0.getSession();
     if (!session?.user) {
@@ -46,6 +48,13 @@ export async function proxyGoApi(
       }
     }
 
+    if (doctorRoute) {
+      const prepared = await prepareDoctorRequest(
+        session.user.sub, endpoint, method, request.nextUrl.searchParams, body,
+      );
+      if (prepared instanceof Response) return prepared;
+      body = prepared.body;
+    }
     const response = await backendRequest(
       endpoint + request.nextUrl.search,
       method,
